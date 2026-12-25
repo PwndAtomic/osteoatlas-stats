@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OsteoAtlas statistieken</title>
+<meta name="robots" content="noindex">
+<title>Vesalio statistieken</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131822'/%3E%3Cpath d='M8 22V10m5 12V14m5 8V6m5 16v-9' stroke='%2359d2e0' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: dark; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; }
+  :root { color-scheme: dark light; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; --bar: rgba(89,210,224,.16); }
+  @media (prefers-color-scheme: light) { :root { --bg: #f4f1ea; --card: #ffffff; --line: #e3d9c6; --text: #26241f; --mute: #6b665c; --acc: #0e8fa0; --bar: rgba(14,143,160,.14); } }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
   main { max-width: 1020px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -13,10 +16,11 @@
   h3 { font-size: 12px; margin: 22px 0 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
   .sub { color: var(--mute); margin: 0 0 20px; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
-  .big { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+  .big { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .lab { color: var(--mute); font-size: 13px; }
   .live::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #3ddc84; margin-right: 8px; box-shadow: 0 0 0 4px rgba(61,220,132,.2); }
+  .live.stale::before { background: #ffb347; box-shadow: 0 0 0 4px rgba(255,179,71,.2); }
   h2 { font-size: 15px; margin: 0 0 10px; }
   .chart { display: grid; gap: 3px; align-items: end; height: 190px; padding-top: 8px; }
   .chart.d30 { grid-template-columns: repeat(30, minmax(0, 1fr)); }
@@ -27,23 +31,28 @@
   .col .bar.zero { background: var(--line); opacity: 1; }
   .col .d { font-size: 10px; color: var(--mute); height: 16px; line-height: 16px; margin-top: 4px; }
   .col.today .d { color: var(--acc); font-weight: 700; }
-  .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 6px; border-bottom: 1px solid var(--line); border-radius: 4px; }
   .row:last-child { border-bottom: 0; }
+  .row .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row .p { color: var(--mute); font-size: 12px; margin-left: 6px; }
   .wide { margin-top: 12px; }
-  .msg { color: #ffb4a8; margin: 12px 0; }
-  .warn { color: #ffd479; font-size: 13px; margin-top: 8px; }
+  .msg { color: #ff9b8c; margin: 12px 0; }
+  .warn { color: #d9a032; font-size: 13px; margin-top: 8px; }
   footer { margin-top: 28px; color: var(--mute); font-size: 13px; }
-  @media (max-width: 560px) { .col .n { display: none; } .chart.d30 .col:nth-child(even) .d { visibility: hidden; } .chart.h24 .col:nth-child(even) .d { visibility: hidden; } }
+  @media (max-width: 560px) { .col .n { display: none; } .chart.d30 .col:nth-child(even) .d { visibility: hidden; } .chart.h24 .col:nth-child(even) .d { visibility: hidden; } .big { font-size: 34px; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>OsteoAtlas statistieken</h1>
-  <p class="sub" id="updated">Laden...</p>
-  <p class="msg" id="msg" hidden></p>
+  <h1>Vesalio statistieken</h1>
+  <p class="sub" id="updated" aria-live="polite">Laden...</p>
+  <p class="msg" id="msg" role="alert" hidden></p>
+  <noscript><p class="msg">Deze pagina heeft JavaScript nodig.</p></noscript>
   <div class="grid">
     <div class="card"><div class="big live" id="live">-</div><div class="lab">Nu online</div></div>
     <div class="card"><div class="big" id="today">-</div><div class="lab">Sessies vandaag</div></div>
+    <div class="card"><div class="big" id="yesterday">-</div><div class="lab">Sessies gisteren</div></div>
+    <div class="card"><div class="big" id="week">-</div><div class="lab">Sessies, laatste 7 dagen</div></div>
     <div class="card"><div class="big" id="total">-</div><div class="lab">Sessies in totaal</div></div>
     <div class="card"><div class="big" id="peak">-</div><div class="lab" id="peakWhen">Hoogste aantal tegelijk</div></div>
     <div class="card"><div class="big" id="dur">-</div><div class="lab" id="durLab">Gemiddelde sessieduur</div></div>
@@ -102,7 +111,7 @@
     <div id="blocked"></div>
     <div class="warn">Deze adressen probeerden berichten te sturen maar mogen niet. Zet het juiste adres in ALLOWED_ORIGINS (wrangler.toml) en voer npx wrangler deploy uit.</div>
   </div>
-  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Land en provincie komen van het netwerk, zijn een schatting en worden niet per persoon bewaard. Alle andere gegevens zijn grove klassen, geen exacte waarden. Dagen en weekdagen lopen volgens UTC.</footer>
+  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Land en provincie komen van het netwerk, zijn een schatting en worden niet per persoon bewaard. Alle andere gegevens zijn grove klassen, geen exacte waarden. Dagen en weekdagen lopen volgens UTC. Percentages zijn het aandeel van alle sessies waarvoor dit gegeven bekend is.</footer>
 </main>
 <script src="config.js"></script>
 <script>
@@ -114,7 +123,8 @@
   var NAMES = {
     device: { phone: 'Telefoon', tablet: 'Tablet', desktop: 'Computer' },
     theme: { light: 'Licht', dark: 'Donker' },
-    platform: { web: 'Website', ios: 'iPhone-app', android: 'Android-app', desktop: 'Computer-app' },
+    lang: { nl: 'Nederlands', en: 'English' },
+    platform: { web: 'Website', ios: 'iPhone-app', android: 'Android-app', desktop: 'Windows-app' },
     os: { windows: 'Windows', macos: 'macOS', ios: 'iOS', android: 'Android', linux: 'Linux', other: 'Anders' },
     browser: { chrome: 'Chrome', safari: 'Safari', firefox: 'Firefox', edge: 'Edge', samsung: 'Samsung Internet', opera: 'Opera', other: 'Anders' },
     viewport: { xs: 'Smaller dan 480 px', sm: '480 tot 768 px', md: '768 tot 1100 px', lg: '1100 tot 1600 px', xl: '1600 px of breder' },
@@ -130,27 +140,41 @@
     learned: { l0: 'Nog niets', l1_9: '1 tot 9', l10_49: '10 tot 49', l50_199: '50 tot 199', l200: '200 of meer' },
     fav: { yes: 'Ja', no: 'Nee' }
   };
+  var ORDER = {
+    viewport: ['xs', 'sm', 'md', 'lg', 'xl'], dpr: ['d1', 'd15', 'd2', 'd3'], conn: ['c2g', 'c3g', 'c4g', 'unknown'], cores: ['k2', 'k4', 'k8', 'k12'], mem: ['m2', 'm4', 'm8', 'unknown'],
+    quality: ['eco', 'low', 'medium', 'high'], visits: ['v1', 'v2_5', 'v6'], age: ['a0', 'a7', 'a30', 'a31'], learned: ['l0', 'l1_9', 'l10_49', 'l50_199', 'l200']
+  };
   var DAYS = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag'];
   var countryNames = null;
   try { countryNames = new Intl.DisplayNames(['nl'], { type: 'region' }); } catch (e) { countryNames = null; }
   function countryName(cc) { try { return (countryNames && countryNames.of(cc)) || cc; } catch (e) { return cc; } }
+  var lastOk = 0, lastData = null, failures = 0;
 
-  function list(id, obj, names, limit) {
+  // a list with the count, the share of the whole and a bar behind each row. Classes with a fixed order (screen width, memory, ...) keep that order, the rest is sorted by size.
+  function list(id, obj, names, limit, order) {
     var box = $(id);
     box.textContent = '';
-    var entries = Object.keys(obj || {}).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, limit || 8);
-    if (!entries.length) { box.textContent = '-'; return; }
-    entries.forEach(function (e) {
+    var keys = Object.keys(obj || {});
+    var sum = 0; keys.forEach(function (k) { sum += Number(obj[k]) || 0; });
+    if (order) keys.sort(function (a, b) { var i = order.indexOf(a), j = order.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+    else keys.sort(function (a, b) { return obj[b] - obj[a]; });
+    keys = keys.slice(0, limit || 8);
+    if (!keys.length) { box.textContent = '-'; return; }
+    keys.forEach(function (k) {
+      var pct = sum ? Math.round((obj[k] / sum) * 100) : 0;
       var row = document.createElement('div'); row.className = 'row';
-      var a = document.createElement('span'); a.textContent = (names && names[e[0]]) || e[0];
-      var b = document.createElement('span'); b.textContent = fmt(e[1]);
+      row.style.backgroundImage = 'linear-gradient(90deg, var(--bar) ' + pct + '%, transparent ' + pct + '%)';
+      var a = document.createElement('span'); a.textContent = (names && names[k]) || k;
+      var b = document.createElement('span'); b.className = 'v'; b.textContent = fmt(obj[k]);
+      var p = document.createElement('span'); p.className = 'p'; p.textContent = pct + '%';
+      b.appendChild(p);
       row.appendChild(a); row.appendChild(b); box.appendChild(row);
     });
   }
 
-  function last30() {
+  function dayKeys(n) {
     var out = [], now = new Date();
-    for (var i = 29; i >= 0; i--) {
+    for (var i = n - 1; i >= 0; i--) {
       var d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
       out.push(d.toISOString().slice(0, 10));
     }
@@ -175,11 +199,16 @@
   function chart(days) {
     var byDay = {};
     (days || []).forEach(function (x) { byDay[x.day] = x; });
-    var keys = last30(), values = [], sum = 0;
+    var keys = dayKeys(30), values = [], sum = 0;
     keys.forEach(function (k) { var v = byDay[k] ? byDay[k].sessions : 0; values.push(v); sum += v; });
     bars($('chart'), keys.map(function (k) { return String(Number(k.slice(8, 10))); }), values,
       function (i, v) { return keys[i] + ': ' + v + ' sessies, hoogste tegelijk ' + (byDay[keys[i]] ? byDay[keys[i]].peak : 0); }, keys.length - 1, 150);
     $('chartLab').textContent = keys[0] + ' tot ' + keys[keys.length - 1] + ' \u00b7 ' + fmt(sum) + (sum === 1 ? ' sessie' : ' sessies') + ' in deze 30 dagen' + (sum === 0 ? ' (nog geen gegevens)' : '');
+    var k7 = dayKeys(7), w = 0;
+    k7.forEach(function (k) { w += byDay[k] ? byDay[k].sessions : 0; });
+    var y = keys[keys.length - 2];
+    $('yesterday').textContent = fmt(byDay[y] ? byDay[y].sessions : 0);
+    $('week').textContent = fmt(w);
   }
 
   function hours(utc) {
@@ -212,6 +241,7 @@
 
   function show(d) {
     $('live').textContent = fmt(d.live);
+    $('live').className = 'big live';
     $('today').textContent = fmt(d.today);
     $('total').textContent = fmt(d.total);
     $('peak').textContent = fmt(d.peak && d.peak.live);
@@ -227,24 +257,38 @@
     var cn = {}; Object.keys(d.country || {}).forEach(function (k) { cn[countryName(k)] = d.country[k]; });
     list('country', cn, null, 12);
     var wd = {}; (d.weekdays || []).forEach(function (v, i) { if (v) wd[DAYS[i]] = v; });
-    list('weekdays', wd, null, 7);
-    list('platform', d.platform, NAMES.platform); list('device', d.device, NAMES.device); list('theme', d.theme, NAMES.theme); list('lang', d.lang); list('version', d.version);
+    list('weekdays', wd, null, 7, DAYS.filter(function (x) { return wd[x]; }));
+    list('platform', d.platform, NAMES.platform); list('device', d.device, NAMES.device); list('theme', d.theme, NAMES.theme); list('lang', d.lang, NAMES.lang); list('version', d.version);
     var ex = d.extra || {};
-    ['os', 'browser', 'viewport', 'dpr', 'conn', 'cores', 'mem', 'mode', 'webgl', 'quality', 'visits', 'age', 'learned', 'fav'].forEach(function (f) { list(f, ex[f], NAMES[f], 10); });
+    ['os', 'browser', 'viewport', 'dpr', 'conn', 'cores', 'mem', 'mode', 'webgl', 'quality', 'visits', 'age', 'learned', 'fav'].forEach(function (f) { list(f, ex[f], NAMES[f], 10, ORDER[f]); });
     var bl = d.blocked || {}, has = Object.keys(bl).length > 0;
     $('blockedCard').hidden = !has;
     if (has) list('blocked', bl, null, 10);
     $('updated').textContent = 'Bijgewerkt om ' + new Date(d.updated).toLocaleTimeString('nl-NL') + ' (ververst elke 20 seconden)';
+    document.title = (d.live ? '(' + d.live + ' online) ' : '') + 'Vesalio statistieken';
     $('msg').hidden = true;
   }
-  function fail(text) { var m = $('msg'); m.textContent = text; m.hidden = false; }
+  // when the connection drops the last numbers stay on the screen, marked as old
+  function fail(text) {
+    var m = $('msg');
+    m.textContent = text + (lastOk ? ' De cijfers hieronder zijn van ' + ago(lastOk) + '.' : '');
+    m.hidden = false;
+    if (lastOk) $('live').className = 'big live stale';
+  }
   function load() {
     if (!base) { fail('Zet het adres van de Worker in docs/config.js (STATS_URL).'); return; }
-    fetch(base + '/stats', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(show).catch(function (e) { fail('Kan de cijfers niet ophalen (' + e.message + '). Controleer STATS_URL en ALLOWED_ORIGINS.'); });
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
+    fetch(base + '/stats', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? '403: dit adres staat niet in ALLOWED_ORIGINS' : String(r.status)); return r.json(); })
+      .then(function (d) { clearTimeout(timer); lastOk = Date.now(); lastData = d; failures = 0; show(d); })
+      .catch(function (e) { clearTimeout(timer); failures++; fail('Kan de cijfers niet ophalen (' + (e && e.name === 'AbortError' ? 'time-out' : e.message) + '). Controleer STATS_URL en ALLOWED_ORIGINS.'); });
   }
   chart([]); hours([]);
   load();
   setInterval(function () { if (!document.hidden) load(); }, 20000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+  setInterval(function () { if (lastData) $('last').textContent = ago(lastData.lastPing); }, 5000);
 })();
 </script>
 </body>
