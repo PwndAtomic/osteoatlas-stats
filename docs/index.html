@@ -17,13 +17,19 @@
   .lab { color: var(--mute); font-size: 13px; }
   .live::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #3ddc84; margin-right: 8px; box-shadow: 0 0 0 4px rgba(61,220,132,.2); }
   h2 { font-size: 15px; margin: 0 0 10px; }
-  .bars { display: flex; align-items: flex-end; gap: 3px; height: 140px; }
-  .bars div { flex: 1; background: var(--acc); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+  .chart { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; align-items: end; height: 190px; padding-top: 8px; }
+  .col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
+  .col .n { font-size: 10px; color: var(--mute); height: 14px; line-height: 14px; }
+  .col .bar { width: 100%; max-width: 22px; background: var(--acc); border-radius: 4px 4px 0 0; opacity: .9; }
+  .col .bar.zero { background: var(--line); opacity: 1; }
+  .col .d { font-size: 10px; color: var(--mute); height: 16px; line-height: 16px; margin-top: 4px; }
+  .col.today .d { color: var(--acc); font-weight: 700; }
   .row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
   .wide { margin-top: 12px; }
   .msg { color: #ffb4a8; margin: 12px 0; }
   footer { margin-top: 28px; color: var(--mute); font-size: 13px; }
+  @media (max-width: 560px) { .col .n { display: none; } .col:nth-child(even) .d { visibility: hidden; } }
 </style>
 </head>
 <body>
@@ -37,14 +43,18 @@
     <div class="card"><div class="big" id="total">-</div><div class="lab">Sessies in totaal</div></div>
     <div class="card"><div class="big" id="peak">-</div><div class="lab" id="peakWhen">Hoogste aantal tegelijk</div></div>
   </div>
-  <div class="card wide"><h2>Sessies per dag (laatste 30 dagen)</h2><div class="bars" id="bars"></div><div class="lab" id="barsLab"></div></div>
+  <div class="card wide">
+    <h2>Sessies per dag (laatste 30 dagen)</h2>
+    <div class="chart" id="chart"></div>
+    <div class="lab" id="chartLab"></div>
+  </div>
   <div class="grid wide">
     <div class="card"><h2>Platform</h2><div id="platform"></div></div>
     <div class="card"><h2>Taal</h2><div id="lang"></div></div>
     <div class="card"><h2>Land</h2><div id="country"></div></div>
     <div class="card"><h2>Versie</h2><div id="version"></div></div>
   </div>
-  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Het land komt van het netwerk en wordt niet per persoon bewaard.</footer>
+  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Het land komt van het netwerk en wordt niet per persoon bewaard. Dagen lopen volgens UTC.</footer>
 </main>
 <script src="config.js"></script>
 <script>
@@ -52,6 +62,8 @@
   var base = String(window.STATS_URL || '').replace(/\/$/, '');
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return Number(n || 0).toLocaleString('nl-NL'); };
+  var CHART_H = 150;
+
   function list(id, obj) {
     var box = $(id);
     box.textContent = '';
@@ -64,21 +76,48 @@
       row.appendChild(a); row.appendChild(b); box.appendChild(row);
     });
   }
+
+  // the last 30 days, oldest first, in UTC like the Worker; a day without data is 0
+  function last30() {
+    var out = [], now = new Date();
+    for (var i = 29; i >= 0; i--) {
+      var d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+      out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }
+
+  function chart(days) {
+    var byDay = {};
+    (days || []).forEach(function (x) { byDay[x.day] = x; });
+    var keys = last30();
+    var max = 1;
+    keys.forEach(function (k) { if (byDay[k] && byDay[k].sessions > max) max = byDay[k].sessions; });
+    var box = $('chart'); box.textContent = '';
+    var sum = 0;
+    keys.forEach(function (k, i) {
+      var v = byDay[k] ? byDay[k].sessions : 0;
+      var peak = byDay[k] ? byDay[k].peak : 0;
+      sum += v;
+      var col = document.createElement('div'); col.className = 'col' + (i === keys.length - 1 ? ' today' : '');
+      var n = document.createElement('div'); n.className = 'n'; n.textContent = v ? String(v) : '';
+      var bar = document.createElement('div'); bar.className = 'bar' + (v ? '' : ' zero');
+      bar.style.height = (v ? Math.max(4, Math.round((v / max) * CHART_H)) : 2) + 'px';
+      var d = document.createElement('div'); d.className = 'd'; d.textContent = String(Number(k.slice(8, 10)));
+      col.title = k + ': ' + v + ' sessies, hoogste tegelijk ' + peak;
+      col.appendChild(n); col.appendChild(bar); col.appendChild(d);
+      box.appendChild(col);
+    });
+    $('chartLab').textContent = keys[0] + ' tot ' + keys[keys.length - 1] + ' \u00b7 ' + fmt(sum) + (sum === 1 ? ' sessie' : ' sessies') + ' in deze 30 dagen' + (sum === 0 ? ' (nog geen gegevens)' : '');
+  }
+
   function show(d) {
     $('live').textContent = fmt(d.live);
     $('today').textContent = fmt(d.today);
     $('total').textContent = fmt(d.total);
     $('peak').textContent = fmt(d.peak && d.peak.live);
     $('peakWhen').textContent = d.peak && d.peak.at ? 'Hoogste aantal tegelijk (' + new Date(d.peak.at).toLocaleDateString('nl-NL') + ')' : 'Hoogste aantal tegelijk';
-    var bars = $('bars'); bars.textContent = '';
-    var max = Math.max(1, Math.max.apply(null, d.days.map(function (x) { return x.sessions; }).concat([1])));
-    d.days.forEach(function (x) {
-      var bar = document.createElement('div');
-      bar.style.height = Math.max(2, Math.round((x.sessions / max) * 100)) + '%';
-      bar.title = x.day + ': ' + x.sessions + ' sessies, hoogste tegelijk ' + x.peak;
-      bars.appendChild(bar);
-    });
-    $('barsLab').textContent = d.days.length ? d.days[0].day + ' tot ' + d.days[d.days.length - 1].day : '';
+    chart(d.days);
     list('platform', d.platform); list('lang', d.lang); list('country', d.country); list('version', d.version);
     $('updated').textContent = 'Bijgewerkt om ' + new Date(d.updated).toLocaleTimeString('nl-NL') + ' (ververst elke 20 seconden)';
     $('msg').hidden = true;
@@ -88,6 +127,7 @@
     if (!base) { fail('Zet het adres van de Worker in docs/config.js (STATS_URL).'); return; }
     fetch(base + '/stats', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(show).catch(function (e) { fail('Kan de cijfers niet ophalen (' + e.message + '). Controleer STATS_URL en ALLOWED_ORIGINS.'); });
   }
+  chart([]);
   load();
   setInterval(function () { if (!document.hidden) load(); }, 20000);
 })();
