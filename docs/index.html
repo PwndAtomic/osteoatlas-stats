@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OsteoAtlas statistieken</title>
+<style>
+  :root { color-scheme: dark; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--mute); margin: 0 0 20px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+  .big { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  .lab { color: var(--mute); font-size: 13px; }
+  .live::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #3ddc84; margin-right: 8px; box-shadow: 0 0 0 4px rgba(61,220,132,.2); }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 140px; }
+  .bars div { flex: 1; background: var(--acc); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+  .row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .wide { margin-top: 12px; }
+  .msg { color: #ffb4a8; margin: 12px 0; }
+  footer { margin-top: 28px; color: var(--mute); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>OsteoAtlas statistieken</h1>
+  <p class="sub" id="updated">Laden...</p>
+  <p class="msg" id="msg" hidden></p>
+  <div class="grid">
+    <div class="card"><div class="big live" id="live">-</div><div class="lab">Nu online</div></div>
+    <div class="card"><div class="big" id="today">-</div><div class="lab">Sessies vandaag</div></div>
+    <div class="card"><div class="big" id="total">-</div><div class="lab">Sessies in totaal</div></div>
+    <div class="card"><div class="big" id="peak">-</div><div class="lab" id="peakWhen">Hoogste aantal tegelijk</div></div>
+  </div>
+  <div class="card wide"><h2>Sessies per dag (laatste 30 dagen)</h2><div class="bars" id="bars"></div><div class="lab" id="barsLab"></div></div>
+  <div class="grid wide">
+    <div class="card"><h2>Platform</h2><div id="platform"></div></div>
+    <div class="card"><h2>Taal</h2><div id="lang"></div></div>
+    <div class="card"><h2>Land</h2><div id="country"></div></div>
+    <div class="card"><h2>Versie</h2><div id="version"></div></div>
+  </div>
+  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Het land komt van het netwerk en wordt niet per persoon bewaard.</footer>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  var base = String(window.STATS_URL || '').replace(/\/$/, '');
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return Number(n || 0).toLocaleString('nl-NL'); };
+  function list(id, obj) {
+    var box = $(id);
+    box.textContent = '';
+    var entries = Object.keys(obj || {}).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 8);
+    if (!entries.length) { box.textContent = '-'; return; }
+    entries.forEach(function (e) {
+      var row = document.createElement('div'); row.className = 'row';
+      var a = document.createElement('span'); a.textContent = e[0];
+      var b = document.createElement('span'); b.textContent = fmt(e[1]);
+      row.appendChild(a); row.appendChild(b); box.appendChild(row);
+    });
+  }
+  function show(d) {
+    $('live').textContent = fmt(d.live);
+    $('today').textContent = fmt(d.today);
+    $('total').textContent = fmt(d.total);
+    $('peak').textContent = fmt(d.peak && d.peak.live);
+    $('peakWhen').textContent = d.peak && d.peak.at ? 'Hoogste aantal tegelijk (' + new Date(d.peak.at).toLocaleDateString('nl-NL') + ')' : 'Hoogste aantal tegelijk';
+    var bars = $('bars'); bars.textContent = '';
+    var max = Math.max(1, Math.max.apply(null, d.days.map(function (x) { return x.sessions; }).concat([1])));
+    d.days.forEach(function (x) {
+      var bar = document.createElement('div');
+      bar.style.height = Math.max(2, Math.round((x.sessions / max) * 100)) + '%';
+      bar.title = x.day + ': ' + x.sessions + ' sessies, hoogste tegelijk ' + x.peak;
+      bars.appendChild(bar);
+    });
+    $('barsLab').textContent = d.days.length ? d.days[0].day + ' tot ' + d.days[d.days.length - 1].day : '';
+    list('platform', d.platform); list('lang', d.lang); list('country', d.country); list('version', d.version);
+    $('updated').textContent = 'Bijgewerkt om ' + new Date(d.updated).toLocaleTimeString('nl-NL') + ' (ververst elke 20 seconden)';
+    $('msg').hidden = true;
+  }
+  function fail(text) { var m = $('msg'); m.textContent = text; m.hidden = false; }
+  function load() {
+    if (!base) { fail('Zet het adres van de Worker in docs/config.js (STATS_URL).'); return; }
+    fetch(base + '/stats', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(show).catch(function (e) { fail('Kan de cijfers niet ophalen (' + e.message + '). Controleer STATS_URL en ALLOWED_ORIGINS.'); });
+  }
+  load();
+  setInterval(function () { if (!document.hidden) load(); }, 20000);
+})();
+</script>
+</body>
+</html>

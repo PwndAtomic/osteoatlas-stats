@@ -1,0 +1,13 @@
+{
+  "name": "osteoatlas-stats",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Anonymous usage statistics for OsteoAtlas (live users, totals), no personal data.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

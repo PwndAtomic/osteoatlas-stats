@@ -1,0 +1,15 @@
+name = "osteoatlas-stats"
+main = "worker/src/index.js"
+compatibility_date = "2025-04-01"
+
+# Sites and apps that may send and read numbers. Add your own address here when it changes.
+[vars]
+ALLOWED_ORIGINS = "https://pwndatomic.github.io,capacitor://localhost,https://localhost"
+
+[[durable_objects.bindings]]
+name = "STATS"
+class_name = "Stats"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Stats"]
