@@ -39,7 +39,7 @@ export default {
     const cf = request.cf || {};
     const res = await stub.fetch(new Request('https://stats.internal' + path, {
       method: request.method,
-      headers: { 'content-type': 'application/json', 'x-country': cf.country || '', 'x-region': cf.regionCode || '' },
+      headers: { 'content-type': 'application/json', 'x-country': cf.country || '', 'x-region': cf.regionCode || '', 'x-region-name': String(cf.region || '').slice(0, 60) },
       body,
     }));
     return new Response(res.body, { status: res.status, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' } });

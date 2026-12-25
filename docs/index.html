@@ -58,9 +58,8 @@
     <div class="chart h24" id="hours"></div>
   </div>
   <div class="grid wide">
-    <div class="card"><h2>Provincies (Nederland)</h2><div id="prov"></div></div>
+    <div class="card"><h2>Provincies en regio's (alle landen)</h2><div id="prov"></div></div>
     <div class="card"><h2>Land</h2><div id="country"></div></div>
-    <div class="card"><h2>Regio's buiten Nederland</h2><div id="regionOther"></div></div>
     <div class="card"><h2>Weekdag (UTC)</h2><div id="weekdays"></div></div>
     <div class="card"><h2>Platform</h2><div id="platform"></div></div>
     <div class="card"><h2>Apparaat</h2><div id="device"></div></div>
@@ -86,6 +85,9 @@
   var THEME = { light: 'Licht', dark: 'Donker' };
   var PLAT = { web: 'Website', ios: 'iPhone-app', android: 'Android-app', desktop: 'Computer-app' };
   var DAYS = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag'];
+  var countryNames = null;
+  try { countryNames = new Intl.DisplayNames(['nl'], { type: 'region' }); } catch (e) { countryNames = null; }
+  function countryName(cc) { try { return (countryNames && countryNames.of(cc)) || cc; } catch (e) { return cc; } }
 
   function list(id, obj, names, limit) {
     var box = $(id);
@@ -109,7 +111,7 @@
     return out;
   }
 
-  function bars(box, labels, values, labelsEvery, title, highlight, height) {
+  function bars(box, labels, values, title, highlight, height) {
     var max = 1; values.forEach(function (v) { if (v > max) max = v; });
     box.textContent = '';
     values.forEach(function (v, i) {
@@ -129,7 +131,7 @@
     (days || []).forEach(function (x) { byDay[x.day] = x; });
     var keys = last30(), values = [], sum = 0;
     keys.forEach(function (k) { var v = byDay[k] ? byDay[k].sessions : 0; values.push(v); sum += v; });
-    bars($('chart'), keys.map(function (k) { return String(Number(k.slice(8, 10))); }), values, 1,
+    bars($('chart'), keys.map(function (k) { return String(Number(k.slice(8, 10))); }), values,
       function (i, v) { return keys[i] + ': ' + v + ' sessies, hoogste tegelijk ' + (byDay[keys[i]] ? byDay[keys[i]].peak : 0); }, keys.length - 1, 150);
     $('chartLab').textContent = keys[0] + ' tot ' + keys[keys.length - 1] + ' \u00b7 ' + fmt(sum) + (sum === 1 ? ' sessie' : ' sessies') + ' in deze 30 dagen' + (sum === 0 ? ' (nog geen gegevens)' : '');
   }
@@ -139,16 +141,18 @@
     var local = new Array(24).fill(0);
     (utc || []).forEach(function (v, h) { local[((h + shift) % 24 + 24) % 24] += v; });
     var labels = local.map(function (_, h) { return String(h); });
-    bars($('hours'), labels, local, 1, function (i, v) { return i + ':00 - ' + i + ':59: ' + v + ' nieuwe sessies'; }, new Date().getHours(), 90);
+    bars($('hours'), labels, local, function (i, v) { return i + ':00 - ' + i + ':59: ' + v + ' nieuwe sessies'; }, new Date().getHours(), 90);
   }
 
-  function provinces(region) {
-    var nl = {}, other = {};
+  // one list for every country: "Nederland \u00b7 Noord-Holland", "Belgi\u00eb \u00b7 Vlaanderen", ...
+  function regions(region, names) {
+    var out = {};
     Object.keys(region || {}).forEach(function (k) {
-      if (k.indexOf('NL-') === 0) nl[k.slice(3)] = region[k]; else other[k] = region[k];
+      var cc = k.slice(0, 2), code = k.slice(3);
+      var name = (cc === 'NL' && NL[code]) || (names && names[k]) || code;
+      out[countryName(cc) + ' \u00b7 ' + name] = region[k];
     });
-    list('prov', nl, NL, 12);
-    list('regionOther', other, null, 8);
+    list('prov', out, null, 15);
   }
 
   function ago(ms) {
@@ -172,8 +176,9 @@
     $('last').textContent = ago(d.lastPing);
     chart(d.days);
     hours(d.hours);
-    provinces(d.region);
-    list('country', d.country);
+    regions(d.region, d.regionName);
+    var cn = {}; Object.keys(d.country || {}).forEach(function (k) { cn[countryName(k)] = d.country[k]; });
+    list('country', cn, null, 12);
     var wd = {}; (d.weekdays || []).forEach(function (v, i) { if (v) wd[DAYS[i]] = v; });
     list('weekdays', wd, null, 7);
     list('platform', d.platform, PLAT); list('device', d.device, DEV); list('theme', d.theme, THEME); list('lang', d.lang); list('version', d.version);

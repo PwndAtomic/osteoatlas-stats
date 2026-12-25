@@ -1,10 +1,11 @@
 // One small Durable Object that keeps the numbers. It stores no names, no addresses and no device numbers:
 // a session gets a random code that lives only in the memory of that open page or app, and the server forgets it 2.5 minutes after the last sign of life.
-// Counted per new session: platform, language, version, country and province (worked out by the network, never stored per person), kind of screen, theme, hour and weekday (UTC).
+// Counted per new session: platform, language, version, country and province or region of any country (worked out by the network, never stored per person), kind of screen, theme, hour and weekday (UTC).
 const LIVE_MS = 150000;
 const KEEP_DAYS = 120;
 const BEAT_GUESS_MS = 45000; // a session is about half a beat longer than the time between its first and last sign
 const MAX_SESSION_MS = 4 * 3600 * 1000;
+const MAX_REGIONS = 400;
 
 const clean = (value, re, max) => {
   const s = String(value == null ? '' : value).slice(0, max);
@@ -12,7 +13,7 @@ const clean = (value, re, max) => {
 };
 const bump = (obj, key) => { const k = key || 'other'; obj[k] = (obj[k] || 0) + 1; };
 const fresh = () => ({
-  total: 0, platform: {}, lang: {}, version: {}, country: {}, region: {}, device: {}, theme: {},
+  total: 0, platform: {}, lang: {}, version: {}, country: {}, region: {}, regionName: {}, device: {}, theme: {},
   hours: new Array(24).fill(0), weekdays: new Array(7).fill(0), dur: { sum: 0, n: 0 }, blocked: {}, lastPing: 0,
   days: {}, peak: { live: 0, at: 0 },
 });
@@ -89,7 +90,14 @@ export class Stats {
         const country = clean(request.headers.get('x-country'), /^[A-Z]{2}$/, 2);
         const region = clean(request.headers.get('x-region'), /^[A-Z0-9]{1,3}$/, 3);
         bump(this.t.country, country);
-        if (country && region) bump(this.t.region, country + '-' + region);
+        if (country && region) {
+          const key = country + '-' + region;
+          if (key in this.t.region || Object.keys(this.t.region).length < MAX_REGIONS) {
+            bump(this.t.region, key);
+            const name = clean(request.headers.get('x-region-name'), /^[\p{L}\p{M} .'\-]{1,60}$/u, 60);
+            if (name && !this.t.regionName[key]) this.t.regionName[key] = name;
+          }
+        }
         bump(this.t.device, clean(b.device, /^(phone|tablet|desktop)$/, 8));
         bump(this.t.theme, clean(b.theme, /^(light|dark)$/, 5));
         this.t.hours[new Date(now).getUTCHours()]++;
@@ -119,6 +127,7 @@ export class Stats {
         version: this.t.version,
         country: this.t.country,
         region: this.t.region,
+        regionName: this.t.regionName,
         device: this.t.device,
         theme: this.t.theme,
         hours: this.t.hours,
