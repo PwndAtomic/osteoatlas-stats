@@ -8,8 +8,9 @@
   :root { color-scheme: dark; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  main { max-width: 1020px; margin: 0 auto; padding: 24px 16px 48px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
+  h3 { font-size: 12px; margin: 22px 0 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
   .sub { color: var(--mute); margin: 0 0 20px; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
@@ -57,22 +58,51 @@
     <h2>Nieuwe sessies per uur van de dag (jouw tijdzone)</h2>
     <div class="chart h24" id="hours"></div>
   </div>
-  <div class="grid wide">
-    <div class="card"><h2>Provincies en regio's (alle landen)</h2><div id="prov"></div></div>
+
+  <h3>Waar</h3>
+  <div class="grid">
+    <div class="card"><h2>Provincies en regio's (alle landen)</h2><div id="prov"></div><div class="lab" id="geoMissing"></div></div>
     <div class="card"><h2>Land</h2><div id="country"></div></div>
+    <div class="card"><h2>Taal</h2><div id="lang"></div></div>
+  </div>
+
+  <h3>Wanneer</h3>
+  <div class="grid">
     <div class="card"><h2>Weekdag (UTC)</h2><div id="weekdays"></div></div>
+    <div class="card"><h2>Nieuw of terugkerend</h2><div id="visits"></div></div>
+    <div class="card"><h2>Eerste bezoek was</h2><div id="age"></div></div>
+  </div>
+
+  <h3>Waarmee</h3>
+  <div class="grid">
     <div class="card"><h2>Platform</h2><div id="platform"></div></div>
     <div class="card"><h2>Apparaat</h2><div id="device"></div></div>
-    <div class="card"><h2>Thema</h2><div id="theme"></div></div>
-    <div class="card"><h2>Taal</h2><div id="lang"></div></div>
+    <div class="card"><h2>Besturingssysteem</h2><div id="os"></div></div>
+    <div class="card"><h2>Browser</h2><div id="browser"></div></div>
+    <div class="card"><h2>Schermbreedte</h2><div id="viewport"></div></div>
+    <div class="card"><h2>Scherpte van het scherm</h2><div id="dpr"></div></div>
+    <div class="card"><h2>Verbinding</h2><div id="conn"></div></div>
+    <div class="card"><h2>Rekenkernen</h2><div id="cores"></div></div>
+    <div class="card"><h2>Geheugen</h2><div id="mem"></div></div>
+    <div class="card"><h2>Geïnstalleerd of in browser</h2><div id="mode"></div></div>
+    <div class="card"><h2>WebGL beschikbaar</h2><div id="webgl"></div></div>
     <div class="card"><h2>Versie</h2><div id="version"></div></div>
   </div>
+
+  <h3>Gebruik</h3>
+  <div class="grid">
+    <div class="card"><h2>Thema</h2><div id="theme"></div></div>
+    <div class="card"><h2>Kwaliteitsstand</h2><div id="quality"></div></div>
+    <div class="card"><h2>Geleerde onderdelen</h2><div id="learned"></div></div>
+    <div class="card"><h2>Favorieten gebruikt</h2><div id="fav"></div></div>
+  </div>
+
   <div class="card wide" id="blockedCard" hidden>
     <h2>Geweigerde herkomst</h2>
     <div id="blocked"></div>
     <div class="warn">Deze adressen probeerden berichten te sturen maar mogen niet. Zet het juiste adres in ALLOWED_ORIGINS (wrangler.toml) en voer npx wrangler deploy uit.</div>
   </div>
-  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Land en provincie komen van het netwerk, zijn een schatting en worden niet per persoon bewaard. Dagen en weekdagen lopen volgens UTC.</footer>
+  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Land en provincie komen van het netwerk, zijn een schatting en worden niet per persoon bewaard. Alle andere gegevens zijn grove klassen, geen exacte waarden. Dagen en weekdagen lopen volgens UTC.</footer>
 </main>
 <script src="config.js"></script>
 <script>
@@ -81,9 +111,25 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return Number(n || 0).toLocaleString('nl-NL'); };
   var NL = { NH: 'Noord-Holland', ZH: 'Zuid-Holland', UT: 'Utrecht', GE: 'Gelderland', NB: 'Noord-Brabant', LI: 'Limburg', OV: 'Overijssel', FR: 'Friesland', GR: 'Groningen', DR: 'Drenthe', FL: 'Flevoland', ZE: 'Zeeland' };
-  var DEV = { phone: 'Telefoon', tablet: 'Tablet', desktop: 'Computer' };
-  var THEME = { light: 'Licht', dark: 'Donker' };
-  var PLAT = { web: 'Website', ios: 'iPhone-app', android: 'Android-app', desktop: 'Computer-app' };
+  var NAMES = {
+    device: { phone: 'Telefoon', tablet: 'Tablet', desktop: 'Computer' },
+    theme: { light: 'Licht', dark: 'Donker' },
+    platform: { web: 'Website', ios: 'iPhone-app', android: 'Android-app', desktop: 'Computer-app' },
+    os: { windows: 'Windows', macos: 'macOS', ios: 'iOS', android: 'Android', linux: 'Linux', other: 'Anders' },
+    browser: { chrome: 'Chrome', safari: 'Safari', firefox: 'Firefox', edge: 'Edge', samsung: 'Samsung Internet', opera: 'Opera', other: 'Anders' },
+    viewport: { xs: 'Smaller dan 480 px', sm: '480 tot 768 px', md: '768 tot 1100 px', lg: '1100 tot 1600 px', xl: '1600 px of breder' },
+    dpr: { d1: 'Normaal (1x)', d15: 'Scherp (1,5x)', d2: 'Retina (2x)', d3: 'Zeer scherp (3x of meer)' },
+    conn: { c2g: 'Traag (2G)', c3g: '3G', c4g: '4G of sneller', unknown: 'Onbekend' },
+    cores: { k2: '2 of minder', k4: '3 tot 4', k8: '5 tot 8', k12: '9 of meer' },
+    mem: { m2: '2 GB of minder', m4: '4 GB', m8: '8 GB of meer', unknown: 'Onbekend' },
+    mode: { browser: 'In de browser', installed: 'Geïnstalleerd (startscherm)' },
+    webgl: { yes: 'Ja', no: 'Nee' },
+    quality: { eco: 'Zuinig', low: 'Laag', medium: 'Gemiddeld', high: 'Hoog' },
+    visits: { v1: 'Eerste bezoek', v2_5: '2 tot 5 keer', v6: '6 keer of vaker' },
+    age: { a0: 'Vandaag', a7: 'Deze week', a30: 'Deze maand', a31: 'Langer geleden' },
+    learned: { l0: 'Nog niets', l1_9: '1 tot 9', l10_49: '10 tot 49', l50_199: '50 tot 199', l200: '200 of meer' },
+    fav: { yes: 'Ja', no: 'Nee' }
+  };
   var DAYS = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag'];
   var countryNames = null;
   try { countryNames = new Intl.DisplayNames(['nl'], { type: 'region' }); } catch (e) { countryNames = null; }
@@ -177,11 +223,14 @@
     chart(d.days);
     hours(d.hours);
     regions(d.region, d.regionName);
+    $('geoMissing').textContent = d.geoMissing ? fmt(d.geoMissing) + ' sessies zonder bekende provincie of regio' : '';
     var cn = {}; Object.keys(d.country || {}).forEach(function (k) { cn[countryName(k)] = d.country[k]; });
     list('country', cn, null, 12);
     var wd = {}; (d.weekdays || []).forEach(function (v, i) { if (v) wd[DAYS[i]] = v; });
     list('weekdays', wd, null, 7);
-    list('platform', d.platform, PLAT); list('device', d.device, DEV); list('theme', d.theme, THEME); list('lang', d.lang); list('version', d.version);
+    list('platform', d.platform, NAMES.platform); list('device', d.device, NAMES.device); list('theme', d.theme, NAMES.theme); list('lang', d.lang); list('version', d.version);
+    var ex = d.extra || {};
+    ['os', 'browser', 'viewport', 'dpr', 'conn', 'cores', 'mem', 'mode', 'webgl', 'quality', 'visits', 'age', 'learned', 'fav'].forEach(function (f) { list(f, ex[f], NAMES[f], 10); });
     var bl = d.blocked || {}, has = Object.keys(bl).length > 0;
     $('blockedCard').hidden = !has;
     if (has) list('blocked', bl, null, 10);

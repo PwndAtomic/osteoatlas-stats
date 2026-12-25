@@ -1,11 +1,31 @@
 // One small Durable Object that keeps the numbers. It stores no names, no addresses and no device numbers:
 // a session gets a random code that lives only in the memory of that open page or app, and the server forgets it 90 seconds after the last sign of life (three beats of 30 seconds).
-// Counted per new session: platform, language, version, country and province or region of any country (worked out by the network, never stored per person), kind of screen, theme, hour and weekday (UTC).
+// Counted per new session (never stored per person): platform, language, version, country and province or region of any country (worked out by the network),
+// kind of screen, theme, browser, system, screen size class, pixel density, connection type, device power class, installed or in the browser, WebGL, quality setting,
+// visit count class, age class (first visit long ago or not), and how much someone has learned (classes), plus hour and weekday (UTC).
 const LIVE_MS = 90000;
 const KEEP_DAYS = 120;
 const BEAT_GUESS_MS = 15000; // a session is about half a beat longer than the time between its first and last sign
 const MAX_SESSION_MS = 4 * 3600 * 1000;
 const MAX_REGIONS = 400;
+
+// What each extra field may contain. Anything else is counted as "other" or ignored.
+const FIELDS = {
+  browser: /^(chrome|safari|firefox|edge|samsung|opera|other)$/,
+  os: /^(windows|macos|ios|android|linux|other)$/,
+  viewport: /^(xs|sm|md|lg|xl)$/,
+  dpr: /^(d1|d15|d2|d3)$/,
+  conn: /^(c2g|c3g|c4g|unknown)$/,
+  cores: /^(k2|k4|k8|k12)$/,
+  mem: /^(m2|m4|m8|unknown)$/,
+  mode: /^(browser|installed)$/,
+  webgl: /^(yes|no)$/,
+  quality: /^(eco|low|medium|high)$/,
+  visits: /^(v1|v2_5|v6)$/,
+  age: /^(a0|a7|a30|a31)$/,
+  learned: /^(l0|l1_9|l10_49|l50_199|l200)$/,
+  fav: /^(yes|no)$/,
+};
 
 const clean = (value, re, max) => {
   const s = String(value == null ? '' : value).slice(0, max);
@@ -14,6 +34,7 @@ const clean = (value, re, max) => {
 const bump = (obj, key) => { const k = key || 'other'; obj[k] = (obj[k] || 0) + 1; };
 const fresh = () => ({
   total: 0, platform: {}, lang: {}, version: {}, country: {}, region: {}, regionName: {}, device: {}, theme: {},
+  extra: {}, geoMissing: 0,
   hours: new Array(24).fill(0), weekdays: new Array(7).fill(0), dur: { sum: 0, n: 0 }, blocked: {}, lastPing: 0,
   days: {}, peak: { live: 0, at: 0 },
 });
@@ -35,6 +56,7 @@ export class Stats {
     this.t = Object.assign(fresh(), (await this.state.storage.get('totals')) || {});
     if (!Array.isArray(this.t.hours) || this.t.hours.length !== 24) this.t.hours = new Array(24).fill(0);
     if (!Array.isArray(this.t.weekdays) || this.t.weekdays.length !== 7) this.t.weekdays = new Array(7).fill(0);
+    if (!this.t.extra || typeof this.t.extra !== 'object') this.t.extra = {};
     this.loaded = true;
   }
 
@@ -88,18 +110,26 @@ export class Stats {
         bump(this.t.lang, clean(b.lang, /^[a-z]{2}$/, 2));
         bump(this.t.version, clean(b.version, /^[0-9][0-9.]{0,9}$/, 10));
         const country = clean(request.headers.get('x-country'), /^[A-Z]{2}$/, 2);
-        const region = clean(request.headers.get('x-region'), /^[A-Z0-9]{1,3}$/, 3);
+        const name = clean(request.headers.get('x-region-name'), /^[\p{L}\p{M} .'\-]{1,60}$/u, 60);
+        // the region code of the network; when it is missing the region name is used instead (letters and digits only)
+        let region = clean(request.headers.get('x-region'), /^[A-Z0-9]{1,3}$/, 3);
+        if (!region && name) region = name.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 12);
         bump(this.t.country, country);
         if (country && region) {
           const key = country + '-' + region;
           if (key in this.t.region || Object.keys(this.t.region).length < MAX_REGIONS) {
             bump(this.t.region, key);
-            const name = clean(request.headers.get('x-region-name'), /^[\p{L}\p{M} .'\-]{1,60}$/u, 60);
             if (name && !this.t.regionName[key]) this.t.regionName[key] = name;
           }
+        } else {
+          this.t.geoMissing = (this.t.geoMissing || 0) + 1;
         }
         bump(this.t.device, clean(b.device, /^(phone|tablet|desktop)$/, 8));
         bump(this.t.theme, clean(b.theme, /^(light|dark)$/, 5));
+        for (const f in FIELDS) {
+          const v = clean(b[f], FIELDS[f], 12);
+          if (v) bump(this.t.extra[f] || (this.t.extra[f] = {}), v);
+        }
         this.t.hours[new Date(now).getUTCHours()]++;
         this.t.weekdays[new Date(now).getUTCDay()]++;
         const keys = Object.keys(this.t.days).sort();
@@ -128,8 +158,10 @@ export class Stats {
         country: this.t.country,
         region: this.t.region,
         regionName: this.t.regionName,
+        geoMissing: this.t.geoMissing || 0,
         device: this.t.device,
         theme: this.t.theme,
+        extra: this.t.extra,
         hours: this.t.hours,
         weekdays: this.t.weekdays,
         duration: { avgSec: d.n ? Math.round(d.sum / d.n / 1000) : 0, n: d.n },
