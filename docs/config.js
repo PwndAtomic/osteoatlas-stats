@@ -1,3 +1,2 @@
-// Put the address of your Worker here (without a slash at the end), for example:
-// window.STATS_URL = 'https://pwndatomic.workers.dev';
-window.STATS_URL = '';
+// The address of the Worker (without a slash at the end).
+window.STATS_URL = 'https://osteoatlas-stats.pwndatomic.workers.dev';
