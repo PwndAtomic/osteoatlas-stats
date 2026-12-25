@@ -1,9 +1,9 @@
 // One small Durable Object that keeps the numbers. It stores no names, no addresses and no device numbers:
-// a session gets a random code that lives only in the memory of that open page or app, and the server forgets it 2.5 minutes after the last sign of life.
+// a session gets a random code that lives only in the memory of that open page or app, and the server forgets it 90 seconds after the last sign of life (three beats of 30 seconds).
 // Counted per new session: platform, language, version, country and province or region of any country (worked out by the network, never stored per person), kind of screen, theme, hour and weekday (UTC).
-const LIVE_MS = 150000;
+const LIVE_MS = 90000;
 const KEEP_DAYS = 120;
-const BEAT_GUESS_MS = 45000; // a session is about half a beat longer than the time between its first and last sign
+const BEAT_GUESS_MS = 15000; // a session is about half a beat longer than the time between its first and last sign
 const MAX_SESSION_MS = 4 * 3600 * 1000;
 const MAX_REGIONS = 400;
 
