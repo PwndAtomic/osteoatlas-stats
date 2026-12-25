@@ -1,0 +1,58 @@
+name: Deploy the statistics Worker
+
+# The dashboard showed empty lists (hours, weekdays, device, browser, regions, last message, average session length): the Worker that runs on Cloudflare was an OLD version,
+# the new code in worker/ had never been deployed. This workflow deploys it after every change to worker/ or wrangler.toml, and by hand (Actions > Deploy the statistics Worker).
+# It needs two secrets in this repository (Settings > Secrets and variables > Actions > New repository secret):
+#   CLOUDFLARE_API_TOKEN   a token with the template "Edit Cloudflare Workers" (dash.cloudflare.com > My Profile > API Tokens)
+#   CLOUDFLARE_ACCOUNT_ID  the account id (dash.cloudflare.com > Workers & Pages, on the right)
+# After the deployment it asks the Worker for its numbers, as the website would, and checks that the new fields are in the answer.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - worker/**
+      - wrangler.toml
+      - package.json
+      - .github/workflows/deploy-worker.yml
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error title=Secrets missing::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings > Secrets and variables > Actions, then run this workflow again."
+            exit 1
+          fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Deploy
+        run: npx wrangler deploy
+      - name: Check the live Worker
+        run: |
+          URL=$(node -e "const m=require('fs').readFileSync('docs/config.js','utf8').match(/STATS_URL = '([^']+)'/);process.stdout.write(m?m[1]:'')")
+          echo "Worker: $URL"
+          sleep 5
+          curl -sS -m 20 -H 'Origin: https://pwndatomic.github.io' "$URL/stats" -o stats.json -w 'HTTP %{http_code}\n'
+          node -e "
+            const d=JSON.parse(require('fs').readFileSync('stats.json','utf8'));
+            const need=['live','total','today','peak','hours','weekdays','extra','region','duration','lastPing','days','blocked'];
+            const missing=need.filter(k=>!(k in d));
+            console.log('fields: '+Object.keys(d).join(', '));
+            if(missing.length){console.log('::error title=Old Worker::missing fields: '+missing.join(', '));process.exit(1);}
+            console.log('The Worker answers with all the new fields. Sessions in total: '+d.total+', online now: '+d.live);
+          "
