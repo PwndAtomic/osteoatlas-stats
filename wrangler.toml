@@ -2,9 +2,10 @@ name = "osteoatlas-stats"
 main = "worker/src/index.js"
 compatibility_date = "2025-04-01"
 
-# Sites and apps that may send and read numbers. Add your own address here when it changes.
+# The site (https://pwndatomic.github.io) and the apps (capacitor://localhost, https://localhost, http://localhost) are always allowed by the code itself.
+# Add any other address here, separated by commas.
 [vars]
-ALLOWED_ORIGINS = "https://pwndatomic.github.io,capacitor://localhost,https://localhost"
+ALLOWED_ORIGINS = ""
 
 [[durable_objects.bindings]]
 name = "STATS"
