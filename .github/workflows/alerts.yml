@@ -1,0 +1,70 @@
+name: Statistics alerts
+
+# Looks at the Worker every 30 minutes and opens an issue in this repository (and posts to Discord when the secret DISCORD_WEBHOOK_URL exists) when:
+#  - no message has come in for a long time (default 12 hours: set the repository variable ALERT_SILENCE_HOURS),
+#  - many people are online at once (default 20: ALERT_PEAK),
+#  - many errors came in today (default 10: ALERT_ERRORS),
+#  - or the Worker does not answer.
+# Each alert is opened once per day. Needs no secret: issues are written with the token of the workflow. Discord is optional.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SILENCE_H: ${{ vars.ALERT_SILENCE_HOURS || '12' }}
+      PEAK: ${{ vars.ALERT_PEAK || '20' }}
+      ERRORS: ${{ vars.ALERT_ERRORS || '10' }}
+      DISCORD: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check the numbers and raise alerts
+        run: |
+          cat > check.mjs <<'JS'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const cfg = fs.readFileSync('docs/config.js', 'utf8');
+          const url = (/STATS_URL = '([^']+)'/.exec(cfg) || [])[1];
+          if (!url) { console.log('::error::STATS_URL not found in docs/config.js'); process.exit(1); }
+          const day = new Date().toISOString().slice(0, 10);
+          const alerts = [];
+          let d = null;
+          try {
+            const r = await fetch(url + '/stats', { headers: { Origin: 'https://pwndatomic.github.io' } });
+            if (!r.ok) alerts.push(['down', 'The statistics Worker answers with HTTP ' + r.status, 'The Worker at ' + url + ' did not return its numbers (HTTP ' + r.status + '). Check Cloudflare and ALLOWED_ORIGINS.']);
+            else d = await r.json();
+          } catch (e) {
+            alerts.push(['down', 'The statistics Worker does not answer', 'Fetching ' + url + '/stats failed: ' + e.message]);
+          }
+          if (d) {
+            const hours = d.lastPing ? (Date.now() - d.lastPing) / 3600000 : null;
+            if (d.total > 0 && hours !== null && hours > Number(process.env.SILENCE_H)) alerts.push(['silent', 'No messages for ' + Math.round(hours) + ' hours', 'The last message came in ' + Math.round(hours) + ' hours ago (limit ' + process.env.SILENCE_H + ' hours). The site or the apps may be broken, or the Worker is not receiving. Sessions in total: ' + d.total + '.']);
+            if (d.live >= Number(process.env.PEAK)) alerts.push(['peak', d.live + ' people online at the same time', 'Online now: ' + d.live + ' (limit ' + process.env.PEAK + '). Highest ever: ' + (d.peak && d.peak.live) + '.']);
+            if ((d.errorsToday || 0) >= Number(process.env.ERRORS)) alerts.push(['errors', (d.errorsToday) + ' errors today', 'Errors today: ' + d.errorsToday + ' (limit ' + process.env.ERRORS + '). Per kind, platform and version: ' + JSON.stringify(d.errs || {}) + '. A broken release shows up here first.']);
+          }
+          for (const [key, title, body] of alerts) {
+            const tag = 'Stats alert ' + key + ' ' + day;
+            const found = execFileSync('gh', ['issue', 'list', '--state', 'all', '--search', '"' + tag + '" in:title', '--json', 'number', '--jq', 'length']).toString().trim();
+            if (found !== '0') { console.log('already raised today: ' + tag); continue; }
+            execFileSync('gh', ['issue', 'create', '--title', tag + ': ' + title, '--body', body]);
+            console.log('raised: ' + tag);
+            if (process.env.DISCORD) {
+              await fetch(process.env.DISCORD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: '**Vesalio statistics: ' + title + '**\n' + body.slice(0, 1500) }) }).catch(() => undefined);
+            }
+          }
+          console.log(alerts.length ? alerts.length + ' alert(s) checked' : 'all quiet');
+          JS
+          node check.mjs
