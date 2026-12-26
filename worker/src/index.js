@@ -34,12 +34,24 @@ export default {
     let body;
     if (post) {
       body = await request.text();
-      if (body.length > 1000) return new Response('Too large', { status: 413, headers: cors });
+      if (body.length > 2000) return new Response('Too large', { status: 413, headers: cors });
     }
     const cf = request.cf || {};
+    // what the network knows about the connection: country, region, city, an approximate position (rounded again in the service), continent and protocol. Nothing about the person.
     const res = await stub.fetch(new Request('https://stats.internal' + path, {
       method: request.method,
-      headers: { 'content-type': 'application/json', 'x-country': cf.country || '', 'x-region': cf.regionCode || '', 'x-region-name': String(cf.region || '').slice(0, 60) },
+      headers: {
+        'content-type': 'application/json',
+        'x-country': cf.country || '',
+        'x-region': cf.regionCode || '',
+        'x-region-name': String(cf.region || '').slice(0, 60),
+        'x-city': String(cf.city || '').slice(0, 60),
+        'x-lat': String(cf.latitude || ''),
+        'x-lon': String(cf.longitude || ''),
+        'x-continent': cf.continent || '',
+        'x-http': String(cf.httpProtocol || '').slice(0, 12),
+        'x-tls': String(cf.tlsVersion || '').slice(0, 12),
+      },
       body,
     }));
     return new Response(res.body, { status: res.status, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' } });

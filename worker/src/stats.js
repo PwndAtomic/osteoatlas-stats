@@ -1,13 +1,22 @@
 // One small Durable Object that keeps the numbers. It stores no names, no addresses and no device numbers:
 // a session gets a random code that lives only in the memory of that open page or app, and the server forgets it 90 seconds after the last sign of life (three beats of 30 seconds).
-// Counted per new session (never stored per person): platform, language, version, country and province or region of any country (worked out by the network),
-// kind of screen, theme, browser, system, screen size class, pixel density, connection type, device power class, installed or in the browser, WebGL, quality setting,
-// visit count class, age class (first visit long ago or not), and how much someone has learned (classes), plus hour and weekday (UTC).
+// Counted per new session (never stored per person): platform, language, version, country, province or region, city, continent, kind of screen, theme, browser, system, screen size class,
+// pixel density, connection type, device power class, installed or in the browser, WebGL, quality setting, visit count class, age class, learning classes, name display, accent colour,
+// orientation, touch, colour scheme, reduced motion, browser language, load speed class, where the visitor came from (class), time zone, protocol, plus hour and weekday (UTC).
+// While a session is open (and for 90 seconds after) the service also knows, for the LIVE view only: country, region, city, an approximate position rounded to 0.1 degree (about 11 km),
+// platform, kind of screen, language, whether the person is active or idle and how long the session has lasted. That live information is never added to the totals and is forgotten with the session.
 const LIVE_MS = 90000;
 const KEEP_DAYS = 120;
 const BEAT_GUESS_MS = 15000; // a session is about half a beat longer than the time between its first and last sign
 const MAX_SESSION_MS = 4 * 3600 * 1000;
 const MAX_REGIONS = 400;
+const MAX_CITIES = 500;
+const SERIES_EVERY_MS = 300000; // one point of the online-now line every 5 minutes
+const SERIES_KEEP = 288; // 24 hours
+const MAX_LIVE_ROWS = 60;
+const MAX_POINTS = 300;
+// session length classes (upper limit in seconds)
+const DUR = [['b0', 30], ['b1', 60], ['b2', 300], ['b3', 900], ['b4', 3600], ['b5', Infinity]];
 
 // What each extra field may contain. Anything else is counted as "other" or ignored.
 const FIELDS = {
@@ -25,6 +34,19 @@ const FIELDS = {
   age: /^(a0|a7|a30|a31)$/,
   learned: /^(l0|l1_9|l10_49|l50_199|l200)$/,
   fav: /^(yes|no)$/,
+  names: /^(latin|both|english|dutch)$/,
+  accent: /^(teal|blue|violet|rose|amber|green)$/,
+  preload: /^(yes|no)$/,
+  orient: /^(portrait|landscape)$/,
+  touch: /^(yes|no)$/,
+  scheme: /^(dark|light)$/,
+  motion: /^(yes|no)$/,
+  blang: /^[a-z]{2}$/,
+  load: /^(fast|ok|slow)$/,
+  ref: /^(direct|github|google|bing|duckduckgo|social|other)$/,
+  tz: /^z[mp][0-9]{1,2}h?$/,
+  streak: /^s(0|1_2|3_6|7_29|30)$/,
+  goal: /^g(1_4|5|6_19|20)$/,
 };
 
 const clean = (value, re, max) => {
@@ -33,12 +55,33 @@ const clean = (value, re, max) => {
 };
 const bump = (obj, key) => { const k = key || 'other'; obj[k] = (obj[k] || 0) + 1; };
 const fresh = () => ({
-  total: 0, platform: {}, lang: {}, version: {}, country: {}, region: {}, regionName: {}, device: {}, theme: {},
-  extra: {}, geoMissing: 0,
+  total: 0, platform: {}, lang: {}, version: {}, country: {}, region: {}, regionName: {}, city: {}, continent: {}, device: {}, theme: {},
+  extra: {}, geoMissing: 0, durDist: {}, series: [], beats: 0, activeBeats: 0,
   hours: new Array(24).fill(0), weekdays: new Array(7).fill(0), dur: { sum: 0, n: 0 }, blocked: {}, lastPing: 0,
   days: {}, peak: { live: 0, at: 0 },
 });
 const rec = (v) => (typeof v === 'number' ? { f: v, l: v } : v);
+const round1 = (s) => { const n = Number(s); return Number.isFinite(n) ? Math.round(n * 10) / 10 : null; };
+
+/** What the network says about this connection. Everything is cleaned against a pattern. */
+function geoFrom(h) {
+  const country = clean(h.get('x-country'), /^[A-Z]{2}$/, 2);
+  const name = clean(h.get('x-region-name'), /^[\p{L}\p{M} .'\-]{1,60}$/u, 60);
+  let region = clean(h.get('x-region'), /^[A-Z0-9]{1,3}$/, 3);
+  if (!region && name) region = name.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 12);
+  const city = clean(h.get('x-city'), /^[\p{L}\p{M} .'\-]{1,60}$/u, 60);
+  const lat = round1(h.get('x-lat')), lon = round1(h.get('x-lon'));
+  const http = /h3/i.test(h.get('x-http') || '') || /3/.test(h.get('x-http') || '') ? 'h3' : /2/.test(h.get('x-http') || '') ? 'h2' : /1/.test(h.get('x-http') || '') ? 'h1' : '';
+  const tlsRaw = h.get('x-tls') || '';
+  const tls = /1\.3/.test(tlsRaw) ? 't13' : /1\.2/.test(tlsRaw) ? 't12' : tlsRaw ? 'other' : '';
+  return {
+    country, name, city,
+    key: country && region ? country + '-' + region : '',
+    lat: lat !== null && lat >= -90 && lat <= 90 ? lat : null,
+    lon: lon !== null && lon >= -180 && lon <= 180 ? lon : null,
+    continent: clean(h.get('x-continent'), /^[A-Z]{2}$/, 2), http, tls,
+  };
+}
 
 export class Stats {
   constructor(state) {
@@ -56,7 +99,8 @@ export class Stats {
     this.t = Object.assign(fresh(), (await this.state.storage.get('totals')) || {});
     if (!Array.isArray(this.t.hours) || this.t.hours.length !== 24) this.t.hours = new Array(24).fill(0);
     if (!Array.isArray(this.t.weekdays) || this.t.weekdays.length !== 7) this.t.weekdays = new Array(7).fill(0);
-    if (!this.t.extra || typeof this.t.extra !== 'object') this.t.extra = {};
+    if (!Array.isArray(this.t.series)) this.t.series = [];
+    for (const k of ['extra', 'city', 'continent', 'durDist']) if (!this.t[k] || typeof this.t[k] !== 'object') this.t[k] = {};
     this.loaded = true;
   }
 
@@ -66,16 +110,47 @@ export class Stats {
     return n;
   }
 
-  /** Forgets sessions that have gone quiet and adds their length to the average. */
+  /** Forgets sessions that have gone quiet and adds their length to the average and to the length classes. */
   sweep(now) {
     for (const k in this.sessions) {
       const s = this.sessions[k];
       if (now - s.l > LIVE_MS) {
-        this.t.dur.sum += Math.min(MAX_SESSION_MS, Math.max(0, s.l - s.f) + BEAT_GUESS_MS);
+        const ms = Math.min(MAX_SESSION_MS, Math.max(0, s.l - s.f) + BEAT_GUESS_MS);
+        this.t.dur.sum += ms;
         this.t.dur.n++;
+        const sec = ms / 1000;
+        bump(this.t.durDist, (DUR.find((d) => sec < d[1]) || DUR[DUR.length - 1])[0]);
         delete this.sessions[k];
       }
     }
+  }
+
+  /** The live view: who is there now, from where, active or idle. Built from the open sessions only. */
+  liveDetail(now) {
+    const out = { active: 0, idle: 0, country: {}, region: {}, city: {}, platform: {}, device: {}, lang: {}, points: [], sessions: [] };
+    const pts = {};
+    const rows = [];
+    for (const k in this.sessions) {
+      const s = this.sessions[k];
+      if (now - s.l > LIVE_MS) continue;
+      if (s.a) out.active++; else out.idle++;
+      if (s.c) bump(out.country, s.c);
+      if (s.r) bump(out.region, s.r);
+      if (s.n) bump(out.city, (s.c || '') + '|' + s.n);
+      bump(out.platform, s.p);
+      bump(out.device, s.d);
+      if (s.g) bump(out.lang, s.g);
+      if (s.la != null && s.lo != null) {
+        const key = s.la + ',' + s.lo;
+        const p = pts[key] || (pts[key] = { la: s.la, lo: s.lo, n: 0, act: 0, p: {} });
+        p.n++; if (s.a) p.act++; bump(p.p, s.p);
+      }
+      rows.push({ c: s.c || '', r: s.r || '', n: s.n || '', p: s.p || '', d: s.d || '', g: s.g || '', a: !!s.a, age: Math.round(Math.max(0, now - s.f) / 1000) });
+    }
+    out.points = Object.values(pts).slice(0, MAX_POINTS);
+    rows.sort((a, b) => a.age - b.age);
+    out.sessions = rows.slice(0, MAX_LIVE_ROWS);
+    return out;
   }
 
   async fetch(request) {
@@ -97,39 +172,56 @@ export class Stats {
       const b = await request.json().catch(() => ({}));
       const sid = clean(b.sid, /^[A-Za-z0-9]{8,40}$/, 40);
       if (!sid) return Response.json({ ok: false }, { status: 400 });
+      const geo = geoFrom(request.headers);
       const isNew = !(sid in this.sessions) && b.first === true;
       const old = this.sessions[sid];
-      this.sessions[sid] = { f: old ? old.f : now, l: now };
+      const act = b.act === true;
+      const platform = clean(b.platform, /^(web|ios|android|desktop)$/, 8);
+      const device = clean(b.device, /^(phone|tablet|desktop)$/, 8);
+      const lang = clean(b.lang, /^[a-z]{2}$/, 2);
+      this.sessions[sid] = {
+        f: old ? old.f : now, l: now,
+        c: geo.country || (old && old.c) || '', r: geo.key || (old && old.r) || '', n: geo.city || (old && old.n) || '',
+        la: geo.lat != null ? geo.lat : old ? old.la : null, lo: geo.lon != null ? geo.lon : old ? old.lo : null,
+        p: platform || (old && old.p) || '', d: device || (old && old.d) || '', g: lang || (old && old.g) || '',
+        a: act, ab: ((old && old.ab) || 0) + (act ? 1 : 0), tb: ((old && old.tb) || 0) + 1,
+      };
       this.sweep(now);
       const live = this.live(now);
       const day = this.t.days[today] || (this.t.days[today] = { sessions: 0, peak: 0 });
+      day.beats = (day.beats || 0) + 1;
+      this.t.beats = (this.t.beats || 0) + 1;
+      if (act) { day.act = (day.act || 0) + 1; this.t.activeBeats = (this.t.activeBeats || 0) + 1; }
       if (isNew) {
         this.t.total++;
         day.sessions++;
-        bump(this.t.platform, clean(b.platform, /^(web|ios|android|desktop)$/, 8));
-        bump(this.t.lang, clean(b.lang, /^[a-z]{2}$/, 2));
+        bump(this.t.platform, platform);
+        if (!day.pf) day.pf = {};
+        bump(day.pf, platform);
+        bump(this.t.lang, lang);
         bump(this.t.version, clean(b.version, /^[0-9][0-9.]{0,9}$/, 10));
-        const country = clean(request.headers.get('x-country'), /^[A-Z]{2}$/, 2);
-        const name = clean(request.headers.get('x-region-name'), /^[\p{L}\p{M} .'\-]{1,60}$/u, 60);
-        // the region code of the network; when it is missing the region name is used instead (letters and digits only)
-        let region = clean(request.headers.get('x-region'), /^[A-Z0-9]{1,3}$/, 3);
-        if (!region && name) region = name.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 12);
-        bump(this.t.country, country);
-        if (country && region) {
-          const key = country + '-' + region;
-          if (key in this.t.region || Object.keys(this.t.region).length < MAX_REGIONS) {
-            bump(this.t.region, key);
-            if (name && !this.t.regionName[key]) this.t.regionName[key] = name;
+        bump(this.t.country, geo.country);
+        if (geo.continent) bump(this.t.continent, geo.continent);
+        if (geo.country && geo.key) {
+          if (geo.key in this.t.region || Object.keys(this.t.region).length < MAX_REGIONS) {
+            bump(this.t.region, geo.key);
+            if (geo.name && !this.t.regionName[geo.key]) this.t.regionName[geo.key] = geo.name;
           }
         } else {
           this.t.geoMissing = (this.t.geoMissing || 0) + 1;
         }
-        bump(this.t.device, clean(b.device, /^(phone|tablet|desktop)$/, 8));
+        if (geo.country && geo.city) {
+          const ck = geo.country + '|' + geo.city;
+          if (ck in this.t.city || Object.keys(this.t.city).length < MAX_CITIES) bump(this.t.city, ck);
+        }
+        bump(this.t.device, device);
         bump(this.t.theme, clean(b.theme, /^(light|dark)$/, 5));
         for (const f in FIELDS) {
           const v = clean(b[f], FIELDS[f], 12);
           if (v) bump(this.t.extra[f] || (this.t.extra[f] = {}), v);
         }
+        if (geo.http) bump(this.t.extra.http || (this.t.extra.http = {}), geo.http);
+        if (geo.tls) bump(this.t.extra.tls || (this.t.extra.tls = {}), geo.tls);
         this.t.hours[new Date(now).getUTCHours()]++;
         this.t.weekdays[new Date(now).getUTCDay()]++;
         const keys = Object.keys(this.t.days).sort();
@@ -137,6 +229,13 @@ export class Stats {
       }
       if (live > day.peak) day.peak = live;
       if (live > this.t.peak.live) this.t.peak = { live, at: now };
+      const last = this.t.series[this.t.series.length - 1];
+      if (!last || now - last[0] >= SERIES_EVERY_MS) {
+        this.t.series.push([now, live]);
+        while (this.t.series.length > SERIES_KEEP) this.t.series.shift();
+      } else if (live > last[1]) {
+        last[1] = live; // the highest of that 5 minutes
+      }
       this.t.lastPing = now;
       await this.state.storage.put('totals', this.t);
       await this.state.storage.put('sessions', this.sessions);
@@ -149,6 +248,7 @@ export class Stats {
       const d = this.t.dur;
       return Response.json({
         live: this.live(now),
+        liveDetail: this.liveDetail(now),
         total: this.t.total,
         today: (this.t.days[today] || { sessions: 0 }).sessions,
         peak: this.t.peak,
@@ -156,18 +256,24 @@ export class Stats {
         lang: this.t.lang,
         version: this.t.version,
         country: this.t.country,
+        continent: this.t.continent,
         region: this.t.region,
         regionName: this.t.regionName,
+        city: this.t.city,
         geoMissing: this.t.geoMissing || 0,
         device: this.t.device,
         theme: this.t.theme,
         extra: this.t.extra,
         hours: this.t.hours,
         weekdays: this.t.weekdays,
+        durDist: this.t.durDist,
+        series: this.t.series,
+        beats: this.t.beats || 0,
+        activeBeats: this.t.activeBeats || 0,
         duration: { avgSec: d.n ? Math.round(d.sum / d.n / 1000) : 0, n: d.n },
         lastPing: this.t.lastPing,
         blocked: this.t.blocked,
-        days: keys.map((k) => ({ day: k, sessions: this.t.days[k].sessions, peak: this.t.days[k].peak })),
+        days: keys.map((k) => ({ day: k, sessions: this.t.days[k].sessions, peak: this.t.days[k].peak, beats: this.t.days[k].beats || 0, act: this.t.days[k].act || 0, pf: this.t.days[k].pf || {} })),
         updated: now,
       });
     }
