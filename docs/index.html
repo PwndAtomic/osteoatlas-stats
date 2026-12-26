@@ -7,17 +7,19 @@
 <title>Vesalio statistieken</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131822'/%3E%3Cpath d='M8 22V10m5 12V14m5 8V6m5 16v-9' stroke='%2359d2e0' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: dark light; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; --bar: rgba(89,210,224,.16); }
-  @media (prefers-color-scheme: light) { :root { --bg: #f4f1ea; --card: #ffffff; --line: #e3d9c6; --text: #26241f; --mute: #6b665c; --acc: #0e8fa0; --bar: rgba(14,143,160,.14); } }
+  :root { color-scheme: dark light; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; --bar: rgba(89,210,224,.16); --land: #263145; --sea: #0f141d; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f4f1ea; --card: #ffffff; --line: #e3d9c6; --text: #26241f; --mute: #6b665c; --acc: #0e8fa0; --bar: rgba(14,143,160,.14); --land: #d9d2c0; --sea: #eef3f5; } }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 1020px; margin: 0 auto; padding: 24px 16px 48px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
-  h3 { font-size: 12px; margin: 22px 0 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+  h3 { font-size: 12px; margin: 26px 0 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
   .sub { color: var(--mute); margin: 0 0 20px; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
-  .big { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .grid.w2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.14); min-width: 0; }
+  .big { font-size: 38px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .big.sm { font-size: 24px; }
   .lab { color: var(--mute); font-size: 13px; }
   .live::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #3ddc84; margin-right: 8px; box-shadow: 0 0 0 4px rgba(61,220,132,.2); }
   .live.stale::before { background: #ffb347; box-shadow: 0 0 0 4px rgba(255,179,71,.2); }
@@ -25,11 +27,14 @@
   .chart { display: grid; gap: 3px; align-items: end; height: 190px; padding-top: 8px; }
   .chart.d30 { grid-template-columns: repeat(30, minmax(0, 1fr)); }
   .chart.h24 { grid-template-columns: repeat(24, minmax(0, 1fr)); height: 130px; }
+  .chart.n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); height: 130px; }
+  .chart.n7 { grid-template-columns: repeat(7, minmax(0, 1fr)); height: 130px; }
   .col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
   .col .n { font-size: 10px; color: var(--mute); height: 14px; line-height: 14px; }
-  .col .bar { width: 100%; max-width: 22px; background: var(--acc); border-radius: 4px 4px 0 0; opacity: .9; }
+  .col .bar { width: 100%; max-width: 26px; background: var(--acc); border-radius: 4px 4px 0 0; opacity: .9; }
   .col .bar.zero { background: var(--line); opacity: 1; }
-  .col .d { font-size: 10px; color: var(--mute); height: 16px; line-height: 16px; margin-top: 4px; }
+  .col .stack { width: 100%; max-width: 22px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .col .d { font-size: 10px; color: var(--mute); height: 16px; line-height: 16px; margin-top: 4px; white-space: nowrap; }
   .col.today .d { color: var(--acc); font-weight: 700; }
   .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 6px; border-bottom: 1px solid var(--line); border-radius: 4px; }
   .row:last-child { border-bottom: 0; }
@@ -38,8 +43,28 @@
   .wide { margin-top: 12px; }
   .msg { color: #ff9b8c; margin: 12px 0; }
   .warn { color: #d9a032; font-size: 13px; margin-top: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--mute); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  #map { width: 100%; height: auto; display: block; background: var(--sea); border-radius: 10px; }
+  #map .land { fill: var(--land); stroke: var(--bg); stroke-width: .25; }
+  #map .grat { stroke: var(--line); stroke-width: .15; opacity: .6; }
+  #map .dot { stroke: #fff; stroke-width: .35; opacity: .95; }
+  #map .ring { fill: none; stroke-width: .6; transform-box: fill-box; transform-origin: center; animation: ring 1.8s ease-out infinite; }
+  @keyframes ring { from { transform: scale(1); opacity: .9; } to { transform: scale(3.4); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #map .ring { animation: none; opacity: .5; } }
+  .trow { display: grid; grid-template-columns: minmax(0, 2.4fr) 1fr 1fr .7fr .9fr .9fr; gap: 8px; padding: 5px 6px; border-bottom: 1px solid var(--line); font-size: 13px; align-items: center; }
+  .trow:last-child { border-bottom: 0; }
+  .trow.head { color: var(--mute); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .trow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .state.on { background: rgba(61,220,132,.18); color: #3ddc84; }
+  .state.off { background: rgba(255,179,71,.16); color: #d9a032; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 9px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  #series { width: 100%; height: 90px; display: block; }
+  #series .area { fill: var(--bar); }
+  #series .line { fill: none; stroke: var(--acc); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
   footer { margin-top: 28px; color: var(--mute); font-size: 13px; }
-  @media (max-width: 560px) { .col .n { display: none; } .chart.d30 .col:nth-child(even) .d { visibility: hidden; } .chart.h24 .col:nth-child(even) .d { visibility: hidden; } .big { font-size: 34px; } }
+  @media (max-width: 640px) { .col .n { display: none; } .chart.d30 .col:nth-child(even) .d { visibility: hidden; } .chart.h24 .col:nth-child(even) .d { visibility: hidden; } .big { font-size: 32px; } .trow { grid-template-columns: minmax(0, 2fr) 1fr 1fr; } .trow .hide-s { display: none; } }
 </style>
 </head>
 <body>
@@ -48,38 +73,87 @@
   <p class="sub" id="updated" aria-live="polite">Laden...</p>
   <p class="msg" id="msg" role="alert" hidden></p>
   <noscript><p class="msg">Deze pagina heeft JavaScript nodig.</p></noscript>
+
+  <h3>Live</h3>
   <div class="grid">
     <div class="card"><div class="big live" id="live">-</div><div class="lab">Nu online</div></div>
+    <div class="card"><div class="big" id="lAct">-</div><div class="lab">Actief (laatste minuut bediend)</div></div>
+    <div class="card"><div class="big" id="lIdle">-</div><div class="lab">Inactief (open, niet bediend)</div></div>
+    <div class="card"><div class="big" id="lCountries">-</div><div class="lab">Landen nu</div></div>
+    <div class="card"><div class="big" id="lCities">-</div><div class="lab">Plaatsen nu</div></div>
+    <div class="card"><div class="big sm" id="last">-</div><div class="lab">Laatste bericht ontvangen</div></div>
+  </div>
+  <div class="grid w2 wide">
+    <div class="card">
+      <h2>Wereldkaart: wie is er nu</h2>
+      <svg id="map" viewBox="0 0 360 180" role="img" aria-label="Wereldkaart met de plaatsen van de sessies die nu open zijn"><rect width="360" height="180" fill="none"/><g id="grat"></g><path id="land" class="land" d=""/><g id="dots"></g></svg>
+      <div class="legend" id="mapLegend"></div>
+      <div class="lab" id="mapNote"></div>
+    </div>
+    <div class="card">
+      <h2>Online, laatste 24 uur</h2>
+      <svg id="series" viewBox="0 0 288 60" preserveAspectRatio="none" role="img" aria-label="Aantal sessies tegelijk online in de laatste 24 uur"></svg>
+      <div class="lab" id="seriesLab"></div>
+      <h2 style="margin-top:14px">Nu per land</h2><div id="lCountry"></div>
+    </div>
+  </div>
+  <div class="grid wide">
+    <div class="card"><h2>Nu per regio</h2><div id="lRegion"></div></div>
+    <div class="card"><h2>Nu per plaats</h2><div id="lCity"></div></div>
+    <div class="card"><h2>Nu per platform</h2><div id="lPlatform"></div></div>
+    <div class="card"><h2>Nu per apparaat</h2><div id="lDevice"></div></div>
+    <div class="card"><h2>Nu per taal</h2><div id="lLang"></div></div>
+  </div>
+  <div class="card wide">
+    <h2>Open sessies nu (anoniem, nieuwste eerst)</h2>
+    <div class="trow head"><span>Plaats</span><span>Platform</span><span>Apparaat</span><span class="hide-s">Taal</span><span>Status</span><span class="hide-s">Duur</span></div>
+    <div id="lRows"></div>
+  </div>
+
+  <h3>Totalen</h3>
+  <div class="grid">
     <div class="card"><div class="big" id="today">-</div><div class="lab">Sessies vandaag</div></div>
     <div class="card"><div class="big" id="yesterday">-</div><div class="lab">Sessies gisteren</div></div>
-    <div class="card"><div class="big" id="week">-</div><div class="lab">Sessies, laatste 7 dagen</div></div>
+    <div class="card"><div class="big" id="week">-</div><div class="lab" id="weekLab">Sessies, laatste 7 dagen</div></div>
     <div class="card"><div class="big" id="total">-</div><div class="lab">Sessies in totaal</div></div>
+    <div class="card"><div class="big" id="avgDay">-</div><div class="lab">Gemiddeld per dag (30 dagen)</div></div>
     <div class="card"><div class="big" id="peak">-</div><div class="lab" id="peakWhen">Hoogste aantal tegelijk</div></div>
     <div class="card"><div class="big" id="dur">-</div><div class="lab" id="durLab">Gemiddelde sessieduur</div></div>
-    <div class="card"><div class="big" id="last" style="font-size:24px">-</div><div class="lab">Laatste bericht ontvangen</div></div>
+    <div class="card"><div class="big" id="actShare">-</div><div class="lab">Van de tijd actief bediend</div></div>
+    <div class="card"><div class="big" id="bounce">-</div><div class="lab">Korte bezoeken (onder 30 s)</div></div>
+    <div class="card"><div class="big" id="nCountries">-</div><div class="lab">Landen ooit</div></div>
+    <div class="card"><div class="big" id="nCities">-</div><div class="lab">Plaatsen ooit</div></div>
+    <div class="card"><div class="big sm" id="busy">-</div><div class="lab">Drukste uur en weekdag</div></div>
   </div>
   <div class="card wide">
-    <h2>Sessies per dag (laatste 30 dagen)</h2>
+    <h2>Sessies per dag en platform (laatste 30 dagen)</h2>
     <div class="chart d30" id="chart"></div>
+    <div class="legend" id="chartLegend"></div>
     <div class="lab" id="chartLab"></div>
   </div>
-  <div class="card wide">
-    <h2>Nieuwe sessies per uur van de dag (jouw tijdzone)</h2>
-    <div class="chart h24" id="hours"></div>
+  <div class="grid w2 wide">
+    <div class="card"><h2>Nieuwe sessies per uur van de dag (jouw tijdzone)</h2><div class="chart h24" id="hours"></div></div>
+    <div class="card"><h2>Hoe lang een sessie duurt</h2><div class="chart n6" id="durDist"></div></div>
   </div>
 
   <h3>Waar</h3>
   <div class="grid">
     <div class="card"><h2>Provincies en regio's (alle landen)</h2><div id="prov"></div><div class="lab" id="geoMissing"></div></div>
+    <div class="card"><h2>Plaatsen</h2><div id="city"></div></div>
     <div class="card"><h2>Land</h2><div id="country"></div></div>
-    <div class="card"><h2>Taal</h2><div id="lang"></div></div>
+    <div class="card"><h2>Werelddeel</h2><div id="continent"></div></div>
+    <div class="card"><h2>Tijdzone</h2><div id="tz"></div></div>
+    <div class="card"><h2>Taal van de app</h2><div id="lang"></div></div>
+    <div class="card"><h2>Taal van de browser</h2><div id="blang"></div></div>
   </div>
 
-  <h3>Wanneer</h3>
+  <h3>Wanneer en hoe</h3>
   <div class="grid">
     <div class="card"><h2>Weekdag (UTC)</h2><div id="weekdays"></div></div>
     <div class="card"><h2>Nieuw of terugkerend</h2><div id="visits"></div></div>
     <div class="card"><h2>Eerste bezoek was</h2><div id="age"></div></div>
+    <div class="card"><h2>Via welke weg gekomen</h2><div id="ref"></div></div>
+    <div class="card"><h2>Laadsnelheid</h2><div id="load"></div></div>
   </div>
 
   <h3>Waarmee</h3>
@@ -90,11 +164,17 @@
     <div class="card"><h2>Browser</h2><div id="browser"></div></div>
     <div class="card"><h2>Schermbreedte</h2><div id="viewport"></div></div>
     <div class="card"><h2>Scherpte van het scherm</h2><div id="dpr"></div></div>
+    <div class="card"><h2>Stand van het scherm</h2><div id="orient"></div></div>
+    <div class="card"><h2>Aanraakscherm</h2><div id="touch"></div></div>
     <div class="card"><h2>Verbinding</h2><div id="conn"></div></div>
+    <div class="card"><h2>Protocol</h2><div id="http"></div></div>
+    <div class="card"><h2>Beveiliging (TLS)</h2><div id="tls"></div></div>
     <div class="card"><h2>Rekenkernen</h2><div id="cores"></div></div>
     <div class="card"><h2>Geheugen</h2><div id="mem"></div></div>
     <div class="card"><h2>Geïnstalleerd of in browser</h2><div id="mode"></div></div>
     <div class="card"><h2>WebGL beschikbaar</h2><div id="webgl"></div></div>
+    <div class="card"><h2>Voorkeur donker of licht (systeem)</h2><div id="scheme"></div></div>
+    <div class="card"><h2>Minder beweging gevraagd</h2><div id="motion"></div></div>
     <div class="card"><h2>Versie</h2><div id="version"></div></div>
   </div>
 
@@ -102,7 +182,12 @@
   <div class="grid">
     <div class="card"><h2>Thema</h2><div id="theme"></div></div>
     <div class="card"><h2>Kwaliteitsstand</h2><div id="quality"></div></div>
+    <div class="card"><h2>Namen tonen</h2><div id="names"></div></div>
+    <div class="card"><h2>Accentkleur</h2><div id="accent"></div></div>
+    <div class="card"><h2>Alles vooraf laden</h2><div id="preload"></div></div>
     <div class="card"><h2>Geleerde onderdelen</h2><div id="learned"></div></div>
+    <div class="card"><h2>Dagen op rij geleerd</h2><div id="streak"></div></div>
+    <div class="card"><h2>Dagdoel</h2><div id="goal"></div></div>
     <div class="card"><h2>Favorieten gebruikt</h2><div id="fav"></div></div>
   </div>
 
@@ -111,18 +196,24 @@
     <div id="blocked"></div>
     <div class="warn">Deze adressen probeerden berichten te sturen maar mogen niet. Zet het juiste adres in ALLOWED_ORIGINS (wrangler.toml) en voer npx wrangler deploy uit.</div>
   </div>
-  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Land en provincie komen van het netwerk, zijn een schatting en worden niet per persoon bewaard. Alle andere gegevens zijn grove klassen, geen exacte waarden. Dagen en weekdagen lopen volgens UTC. Percentages zijn het aandeel van alle sessies waarvoor dit gegeven bekend is.</footer>
+  <p style="margin-top:18px"><button class="btn" id="dl" type="button">Download alle cijfers (JSON)</button></p>
+  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Een sessie is een geopende pagina of app. Land, regio en plaats komen van het netwerk en zijn een schatting. Op de wereldkaart staat de plaats afgerond op ongeveer 11 km, alleen zolang de sessie open is; die ligging wordt niet in de totalen bewaard. Alle andere gegevens zijn grove klassen, geen exacte waarden. Actief betekent dat er in de laatste minuut is geklikt, getikt, gescrold of getypt. Dagen en weekdagen lopen volgens UTC. Percentages zijn het aandeel van alle sessies waarvoor dit gegeven bekend is. De kaart komt van world-atlas (jsDelivr).</footer>
 </main>
 <script src="config.js"></script>
 <script>
 (function () {
+  'use strict';
   var base = String(window.STATS_URL || '').replace(/\/$/, '');
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return Number(n || 0).toLocaleString('nl-NL'); };
+  var NS = 'http://www.w3.org/2000/svg';
   var NL = { NH: 'Noord-Holland', ZH: 'Zuid-Holland', UT: 'Utrecht', GE: 'Gelderland', NB: 'Noord-Brabant', LI: 'Limburg', OV: 'Overijssel', FR: 'Friesland', GR: 'Groningen', DR: 'Drenthe', FL: 'Flevoland', ZE: 'Zeeland' };
+  var PF_COL = { web: '#59d2e0', ios: '#b48cff', android: '#7be08c', desktop: '#ffb347', other: '#93a0b5' };
+  var CONT = { AF: 'Afrika', AN: 'Antarctica', AS: 'Azië', EU: 'Europa', NA: 'Noord-Amerika', OC: 'Oceanië', SA: 'Zuid-Amerika' };
   var NAMES = {
     device: { phone: 'Telefoon', tablet: 'Tablet', desktop: 'Computer' },
     theme: { light: 'Licht', dark: 'Donker' },
+    scheme: { light: 'Licht', dark: 'Donker' },
     lang: { nl: 'Nederlands', en: 'English' },
     platform: { web: 'Website', ios: 'iPhone-app', android: 'Android-app', desktop: 'Windows-app' },
     os: { windows: 'Windows', macos: 'macOS', ios: 'iOS', android: 'Android', linux: 'Linux', other: 'Anders' },
@@ -130,27 +221,44 @@
     viewport: { xs: 'Smaller dan 480 px', sm: '480 tot 768 px', md: '768 tot 1100 px', lg: '1100 tot 1600 px', xl: '1600 px of breder' },
     dpr: { d1: 'Normaal (1x)', d15: 'Scherp (1,5x)', d2: 'Retina (2x)', d3: 'Zeer scherp (3x of meer)' },
     conn: { c2g: 'Traag (2G)', c3g: '3G', c4g: '4G of sneller', unknown: 'Onbekend' },
+    http: { h1: 'HTTP/1.1', h2: 'HTTP/2', h3: 'HTTP/3' },
+    tls: { t13: 'TLS 1.3', t12: 'TLS 1.2', other: 'Anders' },
     cores: { k2: '2 of minder', k4: '3 tot 4', k8: '5 tot 8', k12: '9 of meer' },
     mem: { m2: '2 GB of minder', m4: '4 GB', m8: '8 GB of meer', unknown: 'Onbekend' },
     mode: { browser: 'In de browser', installed: 'Geïnstalleerd (startscherm)' },
     webgl: { yes: 'Ja', no: 'Nee' },
+    touch: { yes: 'Ja', no: 'Nee' },
+    motion: { yes: 'Ja', no: 'Nee' },
+    preload: { yes: 'Ja', no: 'Nee' },
+    orient: { portrait: 'Rechtop', landscape: 'Liggend' },
     quality: { eco: 'Zuinig', low: 'Laag', medium: 'Gemiddeld', high: 'Hoog' },
+    names: { latin: 'Alleen Latijn', both: 'Latijn en Nederlands', english: 'Latijn en Engels', dutch: 'Latijn en Nederlands' },
+    accent: { teal: 'Blauwgroen', blue: 'Blauw', violet: 'Paars', rose: 'Roze', amber: 'Amber', green: 'Groen' },
     visits: { v1: 'Eerste bezoek', v2_5: '2 tot 5 keer', v6: '6 keer of vaker' },
     age: { a0: 'Vandaag', a7: 'Deze week', a30: 'Deze maand', a31: 'Langer geleden' },
+    ref: { direct: 'Rechtstreeks', github: 'GitHub', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', social: 'Sociale media', other: 'Andere site' },
+    load: { fast: 'Snel (onder 1,5 s)', ok: 'Gewoon (tot 5 s)', slow: 'Traag (langer dan 5 s)' },
     learned: { l0: 'Nog niets', l1_9: '1 tot 9', l10_49: '10 tot 49', l50_199: '50 tot 199', l200: '200 of meer' },
+    streak: { s0: 'Geen reeks', s1_2: '1 tot 2 dagen', s3_6: '3 tot 6 dagen', s7_29: '7 tot 29 dagen', s30: '30 dagen of meer' },
+    goal: { g1_4: 'Minder dan 5', g5: '5 (standaard)', g6_19: '6 tot 19', g20: '20 of meer' },
     fav: { yes: 'Ja', no: 'Nee' }
   };
   var ORDER = {
     viewport: ['xs', 'sm', 'md', 'lg', 'xl'], dpr: ['d1', 'd15', 'd2', 'd3'], conn: ['c2g', 'c3g', 'c4g', 'unknown'], cores: ['k2', 'k4', 'k8', 'k12'], mem: ['m2', 'm4', 'm8', 'unknown'],
-    quality: ['eco', 'low', 'medium', 'high'], visits: ['v1', 'v2_5', 'v6'], age: ['a0', 'a7', 'a30', 'a31'], learned: ['l0', 'l1_9', 'l10_49', 'l50_199', 'l200']
+    quality: ['eco', 'low', 'medium', 'high'], visits: ['v1', 'v2_5', 'v6'], age: ['a0', 'a7', 'a30', 'a31'], learned: ['l0', 'l1_9', 'l10_49', 'l50_199', 'l200'],
+    streak: ['s0', 's1_2', 's3_6', 's7_29', 's30'], goal: ['g1_4', 'g5', 'g6_19', 'g20'], load: ['fast', 'ok', 'slow']
   };
   var DAYS = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag'];
+  var DUR_LAB = ['< 30 s', '30–60 s', '1–5 min', '5–15 min', '15–60 min', '> 1 uur'];
   var countryNames = null;
   try { countryNames = new Intl.DisplayNames(['nl'], { type: 'region' }); } catch (e) { countryNames = null; }
   function countryName(cc) { try { return (countryNames && countryNames.of(cc)) || cc; } catch (e) { return cc; } }
-  var lastOk = 0, lastData = null, failures = 0;
+  var lastOk = 0, lastData = null;
 
-  // a list with the count, the share of the whole and a bar behind each row. Classes with a fixed order (screen width, memory, ...) keep that order, the rest is sorted by size.
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function svg(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+  // a list with the count, the share of the whole and a bar behind each row
   function list(id, obj, names, limit, order) {
     var box = $(id);
     box.textContent = '';
@@ -162,22 +270,19 @@
     if (!keys.length) { box.textContent = '-'; return; }
     keys.forEach(function (k) {
       var pct = sum ? Math.round((obj[k] / sum) * 100) : 0;
-      var row = document.createElement('div'); row.className = 'row';
+      var row = el('div', 'row');
       row.style.backgroundImage = 'linear-gradient(90deg, var(--bar) ' + pct + '%, transparent ' + pct + '%)';
-      var a = document.createElement('span'); a.textContent = (names && names[k]) || k;
-      var b = document.createElement('span'); b.className = 'v'; b.textContent = fmt(obj[k]);
-      var p = document.createElement('span'); p.className = 'p'; p.textContent = pct + '%';
-      b.appendChild(p);
-      row.appendChild(a); row.appendChild(b); box.appendChild(row);
+      row.appendChild(el('span', '', (names && names[k]) || k));
+      var b = el('span', 'v', fmt(obj[k]));
+      b.appendChild(el('span', 'p', pct + '%'));
+      row.appendChild(b);
+      box.appendChild(row);
     });
   }
 
   function dayKeys(n) {
     var out = [], now = new Date();
-    for (var i = n - 1; i >= 0; i--) {
-      var d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-      out.push(d.toISOString().slice(0, 10));
-    }
+    for (var i = n - 1; i >= 0; i--) out.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)).toISOString().slice(0, 10));
     return out;
   }
 
@@ -185,50 +290,71 @@
     var max = 1; values.forEach(function (v) { if (v > max) max = v; });
     box.textContent = '';
     values.forEach(function (v, i) {
-      var col = document.createElement('div'); col.className = 'col' + (i === highlight ? ' today' : '');
-      var n = document.createElement('div'); n.className = 'n'; n.textContent = v ? String(v) : '';
-      var bar = document.createElement('div'); bar.className = 'bar' + (v ? '' : ' zero');
+      var col = el('div', 'col' + (i === highlight ? ' today' : ''));
+      col.appendChild(el('div', 'n', v ? String(v) : ''));
+      var bar = el('div', 'bar' + (v ? '' : ' zero'));
       bar.style.height = (v ? Math.max(4, Math.round((v / max) * height)) : 2) + 'px';
-      var d = document.createElement('div'); d.className = 'd'; d.textContent = labels[i];
+      col.appendChild(bar);
+      col.appendChild(el('div', 'd', labels[i]));
       col.title = title(i, v);
-      col.appendChild(n); col.appendChild(bar); col.appendChild(d);
       box.appendChild(col);
     });
   }
 
-  function chart(days) {
-    var byDay = {};
-    (days || []).forEach(function (x) { byDay[x.day] = x; });
-    var keys = dayKeys(30), values = [], sum = 0;
-    keys.forEach(function (k) { var v = byDay[k] ? byDay[k].sessions : 0; values.push(v); sum += v; });
-    bars($('chart'), keys.map(function (k) { return String(Number(k.slice(8, 10))); }), values,
-      function (i, v) { return keys[i] + ': ' + v + ' sessies, hoogste tegelijk ' + (byDay[keys[i]] ? byDay[keys[i]].peak : 0); }, keys.length - 1, 150);
+  // 30 days, each bar stacked by platform
+  function stacked(days) {
+    var byDay = {}; (days || []).forEach(function (x) { byDay[x.day] = x; });
+    var keys = dayKeys(30), box = $('chart'), max = 1, sum = 0, used = {};
+    var tot = keys.map(function (k) { var v = byDay[k] ? byDay[k].sessions : 0; sum += v; if (v > max) max = v; return v; });
+    box.textContent = '';
+    keys.forEach(function (k, i) {
+      var d = byDay[k], v = tot[i];
+      var col = el('div', 'col' + (i === keys.length - 1 ? ' today' : ''));
+      col.appendChild(el('div', 'n', v ? String(v) : ''));
+      var st = el('div', 'stack');
+      var h = v ? Math.max(4, Math.round((v / max) * 150)) : 2;
+      st.style.height = h + 'px';
+      if (!v) st.style.background = 'var(--line)';
+      else {
+        var pf = d.pf || {}, known = 0;
+        Object.keys(pf).forEach(function (p) { known += pf[p]; });
+        Object.keys(pf).forEach(function (p) { used[p] = true; var seg = el('div'); seg.style.height = Math.round((pf[p] / Math.max(v, known)) * h) + 'px'; seg.style.background = PF_COL[p] || PF_COL.other; st.appendChild(seg); });
+        if (known < v) { var rest = el('div'); rest.style.flex = '1'; rest.style.background = 'var(--line)'; st.appendChild(rest); }
+      }
+      col.appendChild(st);
+      col.appendChild(el('div', 'd', String(Number(k.slice(8, 10)))));
+      col.title = k + ': ' + v + ' sessies, hoogste tegelijk ' + (d ? d.peak : 0);
+      box.appendChild(col);
+    });
+    var lg = $('chartLegend'); lg.textContent = '';
+    Object.keys(used).forEach(function (p) { var s = el('span'); var i = el('i'); i.style.background = PF_COL[p] || PF_COL.other; s.appendChild(i); s.appendChild(document.createTextNode(NAMES.platform[p] || p)); lg.appendChild(s); });
     $('chartLab').textContent = keys[0] + ' tot ' + keys[keys.length - 1] + ' \u00b7 ' + fmt(sum) + (sum === 1 ? ' sessie' : ' sessies') + ' in deze 30 dagen' + (sum === 0 ? ' (nog geen gegevens)' : '');
-    var k7 = dayKeys(7), w = 0;
-    k7.forEach(function (k) { w += byDay[k] ? byDay[k].sessions : 0; });
-    var y = keys[keys.length - 2];
-    $('yesterday').textContent = fmt(byDay[y] ? byDay[y].sessions : 0);
-    $('week').textContent = fmt(w);
+    return { byDay: byDay, keys: keys, sum: sum };
   }
 
   function hours(utc) {
     var shift = Math.round(-new Date().getTimezoneOffset() / 60);
     var local = new Array(24).fill(0);
     (utc || []).forEach(function (v, h) { local[((h + shift) % 24 + 24) % 24] += v; });
-    var labels = local.map(function (_, h) { return String(h); });
-    bars($('hours'), labels, local, function (i, v) { return i + ':00 - ' + i + ':59: ' + v + ' nieuwe sessies'; }, new Date().getHours(), 90);
+    bars($('hours'), local.map(function (_, h) { return String(h); }), local, function (i, v) { return i + ':00 - ' + i + ':59: ' + v + ' nieuwe sessies'; }, new Date().getHours(), 90);
+    return local;
   }
 
-  // one list for every country: "Nederland \u00b7 Noord-Holland", "Belgi\u00eb \u00b7 Vlaanderen", ...
   function regions(region, names) {
     var out = {};
     Object.keys(region || {}).forEach(function (k) {
       var cc = k.slice(0, 2), code = k.slice(3);
-      var name = (cc === 'NL' && NL[code]) || (names && names[k]) || code;
-      out[countryName(cc) + ' \u00b7 ' + name] = region[k];
+      out[countryName(cc) + ' \u00b7 ' + ((cc === 'NL' && NL[code]) || (names && names[k]) || code)] = region[k];
     });
     list('prov', out, null, 15);
   }
+  function cityKeys(obj, withCountry) {
+    var out = {};
+    Object.keys(obj || {}).forEach(function (k) { var p = k.split('|'); out[(p[1] || '?') + (withCountry && p[0] ? ' (' + countryName(p[0]) + ')' : '')] = obj[k]; });
+    return out;
+  }
+  function tzName(k) { var m = /^z([mp])([0-9]{1,2})(h?)$/.exec(k); return m ? 'UTC' + (m[1] === 'm' ? '\u2212' : '+') + m[2] + (m[3] ? ':30' : '') : k; }
+  function mapped(obj, fn) { var out = {}; Object.keys(obj || {}).forEach(function (k) { out[fn(k)] = (out[fn(k)] || 0) + obj[k]; }); return out; }
 
   function ago(ms) {
     if (!ms) return 'nog nooit';
@@ -238,37 +364,130 @@
     if (s < 86400) return Math.round(s / 3600) + ' uur geleden';
     return Math.round(s / 86400) + ' dagen geleden';
   }
+  function span(sec) { return sec >= 3600 ? Math.floor(sec / 3600) + ' u ' + Math.floor((sec % 3600) / 60) + ' m' : sec >= 60 ? Math.floor(sec / 60) + ' m ' + (sec % 60) + ' s' : sec + ' s'; }
+
+  // ---- the world map: country shapes from world-atlas (TopoJSON), decoded here; the dots are the open sessions
+  var landReady = false;
+  function decodeTopo(topo) {
+    var sx = topo.transform.scale[0], sy = topo.transform.scale[1], tx = topo.transform.translate[0], ty = topo.transform.translate[1];
+    var arcs = topo.arcs.map(function (a) { var x = 0, y = 0; return a.map(function (p) { x += p[0]; y += p[1]; return [x * sx + tx, y * sy + ty]; }); });
+    var arc = function (i) { return i >= 0 ? arcs[i] : arcs[~i].slice().reverse(); };
+    var d = '';
+    var ring = function (idx) { var pts = []; idx.forEach(function (i, k) { var a = arc(i); pts = pts.concat(k ? a.slice(1) : a); }); d += 'M' + pts.map(function (p) { return (p[0] + 180).toFixed(1) + ' ' + (90 - p[1]).toFixed(1); }).join('L') + 'Z'; };
+    topo.objects.countries.geometries.forEach(function (g) {
+      if (g.type === 'Polygon') g.arcs.forEach(ring);
+      else if (g.type === 'MultiPolygon') g.arcs.forEach(function (poly) { poly.forEach(ring); });
+    });
+    return d;
+  }
+  function loadMap() {
+    var grat = $('grat');
+    for (var lo = -150; lo <= 150; lo += 30) grat.appendChild(svg('line', { class: 'grat', x1: lo + 180, y1: 0, x2: lo + 180, y2: 180 }));
+    for (var la = -60; la <= 60; la += 30) grat.appendChild(svg('line', { class: 'grat', x1: 0, y1: 90 - la, x2: 360, y2: 90 - la }));
+    fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(function (t) { $('land').setAttribute('d', decodeTopo(t)); landReady = true; })
+      .catch(function () { $('mapNote').textContent = 'De landkaart kon niet worden geladen; de punten staan wel op de juiste plaats.'; });
+  }
+  function dominant(o) { var best = 'other', n = 0; Object.keys(o || {}).forEach(function (k) { if (o[k] > n) { n = o[k]; best = k; } }); return best; }
+  function drawDots(points) {
+    var g = $('dots'); g.textContent = '';
+    var used = {};
+    (points || []).forEach(function (p) {
+      var pf = dominant(p.p); used[pf] = true;
+      var col = PF_COL[pf] || PF_COL.other, x = p.lo + 180, y = 90 - p.la, r = 1.1 + Math.min(3, Math.sqrt(p.n) * .8);
+      if (p.act) g.appendChild(svg('circle', { class: 'ring', cx: x, cy: y, r: r, stroke: col }));
+      var c = svg('circle', { class: 'dot', cx: x, cy: y, r: r, fill: col, opacity: p.act ? '1' : '.55' });
+      var t = svg('title', {}); t.textContent = p.n + (p.n === 1 ? ' sessie' : ' sessies') + ' (' + p.act + ' actief)'; c.appendChild(t);
+      g.appendChild(c);
+    });
+    var lg = $('mapLegend'); lg.textContent = '';
+    Object.keys(used).forEach(function (p) { var s = el('span'); var i = el('i'); i.style.background = PF_COL[p] || PF_COL.other; s.appendChild(i); s.appendChild(document.createTextNode(NAMES.platform[p] || p)); lg.appendChild(s); });
+    var s2 = el('span'); s2.appendChild(document.createTextNode('Pulserend = actief \u00b7 doorzichtig = inactief \u00b7 afgerond op ongeveer 11 km')); lg.appendChild(s2);
+  }
+
+  function drawSeries(series, live) {
+    var box = $('series'); box.textContent = '';
+    var now = Date.now(), from = now - 24 * 3600 * 1000, pts = (series || []).filter(function (p) { return p[0] >= from; });
+    pts.push([now, live]);
+    var max = 1; pts.forEach(function (p) { if (p[1] > max) max = p[1]; });
+    var xy = pts.map(function (p) { return [((p[0] - from) / (24 * 3600 * 1000)) * 288, 58 - (p[1] / max) * 54]; });
+    if (xy.length > 1) {
+      box.appendChild(svg('path', { class: 'area', d: 'M' + xy[0][0].toFixed(1) + ' 60L' + xy.map(function (q) { return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join('L') + 'L' + xy[xy.length - 1][0].toFixed(1) + ' 60Z' }));
+      box.appendChild(svg('polyline', { class: 'line', points: xy.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ') }));
+    }
+    $('seriesLab').textContent = 'Hoogste in 24 uur: ' + max + ' tegelijk \u00b7 ' + (series || []).length + ' meetpunten (elke 5 minuten)';
+  }
+
+  function liveRows(rows) {
+    var box = $('lRows'); box.textContent = '';
+    if (!rows || !rows.length) { box.appendChild(el('div', 'lab', 'Nu is er niemand online.')); return; }
+    rows.forEach(function (r) {
+      var row = el('div', 'trow');
+      var place = [r.n, r.r ? ((r.c === 'NL' && NL[r.r.slice(3)]) || r.r.slice(3)) : '', r.c ? countryName(r.c) : ''].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(', ') || 'Onbekend';
+      row.appendChild(el('span', '', place));
+      row.appendChild(el('span', '', NAMES.platform[r.p] || r.p || '-'));
+      row.appendChild(el('span', '', NAMES.device[r.d] || r.d || '-'));
+      row.appendChild(el('span', 'hide-s', NAMES.lang[r.g] || r.g || '-'));
+      var st = el('span'); st.appendChild(el('span', 'state ' + (r.a ? 'on' : 'off'), r.a ? 'actief' : 'inactief')); row.appendChild(st);
+      row.appendChild(el('span', 'hide-s', span(r.age)));
+      box.appendChild(row);
+    });
+  }
 
   function show(d) {
-    $('live').textContent = fmt(d.live);
-    $('live').className = 'big live';
-    $('today').textContent = fmt(d.today);
-    $('total').textContent = fmt(d.total);
+    var ld = d.liveDetail || { active: 0, idle: 0, country: {}, region: {}, city: {}, platform: {}, device: {}, lang: {}, points: [], sessions: [] };
+    var liveEl = $('live'); liveEl.className = 'big live'; liveEl.textContent = fmt(d.live);
+    $('lAct').textContent = fmt(ld.active); $('lIdle').textContent = fmt(ld.idle);
+    $('lCountries').textContent = fmt(Object.keys(ld.country).length); $('lCities').textContent = fmt(Object.keys(ld.city).length);
+    $('last').textContent = ago(d.lastPing);
+    drawDots(ld.points); drawSeries(d.series, d.live);
+    list('lCountry', mapped(ld.country, countryName), null, 8);
+    var lr = {}; Object.keys(ld.region).forEach(function (k) { var cc = k.slice(0, 2), code = k.slice(3); lr[countryName(cc) + ' \u00b7 ' + ((cc === 'NL' && NL[code]) || (d.regionName && d.regionName[k]) || code)] = ld.region[k]; });
+    list('lRegion', lr, null, 8); list('lCity', cityKeys(ld.city, true), null, 8);
+    list('lPlatform', ld.platform, NAMES.platform); list('lDevice', ld.device, NAMES.device); list('lLang', ld.lang, NAMES.lang);
+    liveRows(ld.sessions);
+
+    $('today').textContent = fmt(d.today); $('total').textContent = fmt(d.total);
+    var c = stacked(d.days);
+    var y = c.keys[c.keys.length - 2];
+    $('yesterday').textContent = fmt(c.byDay[y] ? c.byDay[y].sessions : 0);
+    var w = 0, pw = 0;
+    dayKeys(14).forEach(function (k, i) { var v = c.byDay[k] ? c.byDay[k].sessions : 0; if (i >= 7) w += v; else pw += v; });
+    $('week').textContent = fmt(w);
+    $('weekLab').textContent = 'Sessies, laatste 7 dagen' + (pw ? ' (' + (w >= pw ? '+' : '') + Math.round(((w - pw) / pw) * 100) + '% t.o.v. de week ervoor)' : '');
+    $('avgDay').textContent = (c.sum / 30).toLocaleString('nl-NL', { maximumFractionDigits: 1 });
     $('peak').textContent = fmt(d.peak && d.peak.live);
     $('peakWhen').textContent = d.peak && d.peak.at ? 'Hoogste aantal tegelijk (' + new Date(d.peak.at).toLocaleDateString('nl-NL') + ')' : 'Hoogste aantal tegelijk';
     var sec = d.duration ? d.duration.avgSec : 0;
-    $('dur').textContent = sec ? (sec >= 60 ? Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s' : sec + ' s') : '-';
+    $('dur').textContent = sec ? span(sec) : '-';
     $('durLab').textContent = 'Gemiddelde sessieduur' + (d.duration && d.duration.n ? ' (' + fmt(d.duration.n) + ' afgeronde sessies, bij benadering)' : '');
-    $('last').textContent = ago(d.lastPing);
-    chart(d.days);
-    hours(d.hours);
+    $('actShare').textContent = d.beats ? Math.round((d.activeBeats / d.beats) * 100) + '%' : '-';
+    var dd = d.durDist || {}, dsum = 0; Object.keys(dd).forEach(function (k) { dsum += dd[k]; });
+    $('bounce').textContent = dsum ? Math.round(((dd.b0 || 0) / dsum) * 100) + '%' : '-';
+    $('nCountries').textContent = fmt(Object.keys(d.country || {}).length); $('nCities').textContent = fmt(Object.keys(d.city || {}).length);
+    var local = hours(d.hours), bh = 0; local.forEach(function (v, h) { if (v > local[bh]) bh = h; });
+    var wd = {}, bw = -1; (d.weekdays || []).forEach(function (v, i) { if (v) wd[DAYS[i]] = v; if (v && (bw < 0 || v > d.weekdays[bw])) bw = i; });
+    $('busy').textContent = (local[bh] ? bh + ':00' : '-') + (bw >= 0 ? ' \u00b7 ' + DAYS[bw].toLowerCase() : '');
+    bars($('durDist'), DUR_LAB, ['b0', 'b1', 'b2', 'b3', 'b4', 'b5'].map(function (k) { return dd[k] || 0; }), function (i, v) { return DUR_LAB[i] + ': ' + v + ' sessies'; }, -1, 90);
+
     regions(d.region, d.regionName);
     $('geoMissing').textContent = d.geoMissing ? fmt(d.geoMissing) + ' sessies zonder bekende provincie of regio' : '';
-    var cn = {}; Object.keys(d.country || {}).forEach(function (k) { cn[countryName(k)] = d.country[k]; });
-    list('country', cn, null, 12);
-    var wd = {}; (d.weekdays || []).forEach(function (v, i) { if (v) wd[DAYS[i]] = v; });
-    list('weekdays', wd, null, 7, DAYS.filter(function (x) { return wd[x]; }));
-    list('platform', d.platform, NAMES.platform); list('device', d.device, NAMES.device); list('theme', d.theme, NAMES.theme); list('lang', d.lang, NAMES.lang); list('version', d.version);
+    list('city', cityKeys(d.city, true), null, 15);
+    list('country', mapped(d.country, countryName), null, 12);
+    list('continent', mapped(d.continent, function (k) { return CONT[k] || k; }), null, 7);
     var ex = d.extra || {};
-    ['os', 'browser', 'viewport', 'dpr', 'conn', 'cores', 'mem', 'mode', 'webgl', 'quality', 'visits', 'age', 'learned', 'fav'].forEach(function (f) { list(f, ex[f], NAMES[f], 10, ORDER[f]); });
+    list('tz', mapped(ex.tz, tzName), null, 10);
+    list('lang', d.lang, NAMES.lang); list('blang', ex.blang, NAMES.lang, 10);
+    list('weekdays', wd, null, 7, DAYS.filter(function (x) { return wd[x]; }));
+    list('platform', d.platform, NAMES.platform); list('device', d.device, NAMES.device); list('theme', d.theme, NAMES.theme); list('version', d.version);
+    ['os', 'browser', 'viewport', 'dpr', 'conn', 'http', 'tls', 'cores', 'mem', 'mode', 'webgl', 'quality', 'visits', 'age', 'learned', 'fav', 'names', 'accent', 'preload', 'orient', 'touch', 'scheme', 'motion', 'load', 'ref', 'streak', 'goal'].forEach(function (f) { list(f, ex[f], NAMES[f], 10, ORDER[f]); });
     var bl = d.blocked || {}, has = Object.keys(bl).length > 0;
     $('blockedCard').hidden = !has;
     if (has) list('blocked', bl, null, 10);
-    $('updated').textContent = 'Bijgewerkt om ' + new Date(d.updated).toLocaleTimeString('nl-NL') + ' (ververst elke 20 seconden)';
+    $('updated').textContent = 'Bijgewerkt om ' + new Date(d.updated).toLocaleTimeString('nl-NL') + ' (ververst elke 10 seconden)';
     document.title = (d.live ? '(' + d.live + ' online) ' : '') + 'Vesalio statistieken';
     $('msg').hidden = true;
   }
-  // when the connection drops the last numbers stay on the screen, marked as old
   function fail(text) {
     var m = $('msg');
     m.textContent = text + (lastOk ? ' De cijfers hieronder zijn van ' + ago(lastOk) + '.' : '');
@@ -281,12 +500,20 @@
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
     fetch(base + '/stats', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? '403: dit adres staat niet in ALLOWED_ORIGINS' : String(r.status)); return r.json(); })
-      .then(function (d) { clearTimeout(timer); lastOk = Date.now(); lastData = d; failures = 0; show(d); })
-      .catch(function (e) { clearTimeout(timer); failures++; fail('Kan de cijfers niet ophalen (' + (e && e.name === 'AbortError' ? 'time-out' : e.message) + '). Controleer STATS_URL en ALLOWED_ORIGINS.'); });
+      .then(function (d) { clearTimeout(timer); lastOk = Date.now(); lastData = d; show(d); })
+      .catch(function (e) { clearTimeout(timer); fail('Kan de cijfers niet ophalen (' + (e && e.name === 'AbortError' ? 'time-out' : e.message) + '). Controleer STATS_URL en ALLOWED_ORIGINS.'); });
   }
-  chart([]); hours([]);
+  $('dl').addEventListener('click', function () {
+    if (!lastData) return;
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(lastData, null, 1)], { type: 'application/json' }));
+    a.download = 'vesalio-statistieken-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  stacked([]); hours([]);
+  loadMap();
   load();
-  setInterval(function () { if (!document.hidden) load(); }, 20000);
+  setInterval(function () { if (!document.hidden) load(); }, 10000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
   setInterval(function () { if (lastData) $('last').textContent = ago(lastData.lastPing); }, 5000);
 })();
