@@ -1,8 +1,48 @@
 // The front door of the statistics service. Only the listed sites and apps may talk to it, and only numbers go in and out.
 // The sites and apps that are always allowed are listed here; ALLOWED_ORIGINS in wrangler.toml can add more.
+// Routes: POST /ping and GET /stats (the numbers), POST /feedback (a message typed on purpose by a person, see feedback.js),
+// and GET /feedback and DELETE /feedback?id=... for the owner only (header "Authorization: Bearer <FEEDBACK_TOKEN>").
 export { Stats } from './stats.js';
+export { Feedback } from './feedback.js';
 
 const BUILT_IN = ['https://pwndatomic.github.io', 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
+
+/** Compares two strings in constant time. */
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+/** A short hash of the connection, only used to limit how many messages one connection can send. The address itself is never stored. */
+async function connectionKey(request) {
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('fb|' + ip));
+  return Array.from(new Uint8Array(buf).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function feedback(request, env, cors) {
+  const stub = env.FEEDBACK.get(env.FEEDBACK.idFromName('global'));
+  const json = (res) => new Response(res.body, { status: res.status, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  if (request.method === 'POST') {
+    const body = await request.text();
+    if (body.length > 4000) return new Response('Too large', { status: 413, headers: cors });
+    const cf = request.cf || {};
+    return json(await stub.fetch(new Request('https://feedback.internal/add', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ipkey': await connectionKey(request), 'x-country': cf.country || '' }, body })));
+  }
+  // reading and deleting: the owner only
+  const token = String(env.FEEDBACK_TOKEN || '');
+  const given = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (token.length < 16) return new Response('The feedback password is not set', { status: 403, headers: cors });
+  if (!same(token, given)) return new Response('Not allowed', { status: 403, headers: cors });
+  if (request.method === 'GET') return json(await stub.fetch(new Request('https://feedback.internal/list')));
+  if (request.method === 'DELETE') {
+    const id = new URL(request.url).searchParams.get('id') || '';
+    return json(await stub.fetch(new Request('https://feedback.internal/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })));
+  }
+  return new Response('Not found', { status: 404, headers: cors });
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -19,14 +59,15 @@ export default {
     }
     const cors = {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin',
     };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     const path = new URL(request.url).pathname;
+    if (path === '/feedback' && env.FEEDBACK) return feedback(request, env, cors);
     const post = request.method === 'POST' && path === '/ping';
     const get = request.method === 'GET' && path === '/stats';
     if (!post && !get) return new Response('Not found', { status: 404, headers: cors });

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vesalio feedback</title>
+<style>
+  :root { color-scheme: dark light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; padding: 18px; background: #101419; color: #e8edf5; }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p.sub { margin: 0 0 16px; color: #9aa6b8; font-size: 14px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  input, select, button { font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid #2a3446; background: #1b2230; color: inherit; }
+  button { cursor: pointer; } button.go { background: #59d2e0; border-color: #59d2e0; color: #07131a; font-weight: 650; }
+  .card { margin: 0 0 10px; padding: 12px 14px; border-radius: 14px; background: #1b2230; border: 1px solid #2a3446; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: #9aa6b8; margin: 0 0 6px; }
+  .tag { padding: 2px 9px; border-radius: 999px; background: #2a3446; color: #e8edf5; font-weight: 650; }
+  .tag.complaint { background: #7a2e1d; } .tag.problem { background: #6b4a12; } .tag.idea { background: #1d4f6b; } .tag.praise { background: #1f6b3a; }
+  .msg { white-space: pre-wrap; word-break: break-word; margin: 0; line-height: 1.5; }
+  details { margin-top: 8px; font-size: 12.5px; color: #9aa6b8; } pre { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }
+  .err { color: #ff8a6b; } .del { margin-left: auto; padding: 3px 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Vesalio: feedback en klachten</h1>
+  <p class="sub">Berichten die mensen zelf in de app of op de site hebben getypt. Ze worden na 180 dagen verwijderd. Alleen jij kunt ze lezen, met het wachtwoord (het geheim FEEDBACK_TOKEN).</p>
+  <div class="bar">
+    <input id="tok" type="password" placeholder="Wachtwoord (FEEDBACK_TOKEN)" autocomplete="off" size="28">
+    <button class="go" id="load">Laden</button>
+    <select id="kind"><option value="">Alle soorten</option><option value="complaint">Klachten</option><option value="problem">Problemen</option><option value="idea">Ideeën</option><option value="praise">Complimenten</option><option value="other">Overig</option></select>
+    <span id="count" class="sub" style="margin:0;align-self:center"></span>
+  </div>
+  <div id="out"></div>
+</main>
+<script>window.STATS_URL = 'https://osteoatlas-stats.pwndatomic.workers.dev';</script>
+<script>
+(function () {
+  var tok = document.getElementById('tok'), out = document.getElementById('out'), kind = document.getElementById('kind'), count = document.getElementById('count');
+  var items = [];
+  try { tok.value = sessionStorage.getItem('fbtok') || ''; } catch (e) {}
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function render() {
+    var k = kind.value, list = items.filter(function (x) { return !k || x.kind === k; });
+    count.textContent = list.length + ' van ' + items.length;
+    out.innerHTML = list.length ? list.map(function (x) {
+      return '<div class="card"><div class="meta"><span class="tag ' + esc(x.kind) + '">' + esc(x.kind) + '</span><span>' + new Date(x.at).toLocaleString('nl-NL') + '</span><span>' +
+        esc([x.platform, x.version, x.lang, x.country].filter(Boolean).join(' · ')) + '</span>' + (x.contact ? '<span>contact: <b>' + esc(x.contact) + '</b></span>' : '') +
+        '<button class="del" data-id="' + esc(x.id) + '">Verwijderen</button></div><p class="msg">' + esc(x.msg) + '</p>' +
+        (x.tech ? '<details><summary>Technische gegevens</summary><pre>' + esc(x.tech) + '</pre></details>' : '') + '</div>';
+    }).join('') : '<p class="sub">Geen berichten.</p>';
+  }
+  function load() {
+    out.innerHTML = '<p class="sub">Laden…</p>';
+    try { sessionStorage.setItem('fbtok', tok.value); } catch (e) {}
+    fetch(window.STATS_URL + '/feedback', { headers: { Authorization: 'Bearer ' + tok.value.trim() } }).then(function (r) {
+      if (r.status === 403) throw new Error('Wachtwoord klopt niet, of FEEDBACK_TOKEN is nog niet op de Worker gezet (zie FEEDBACK.md).');
+      if (!r.ok) throw new Error('De Worker antwoordde met ' + r.status + '.');
+      return r.json();
+    }).then(function (d) { items = d.items || []; render(); }).catch(function (e) { out.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+  }
+  document.getElementById('load').addEventListener('click', load);
+  kind.addEventListener('change', render);
+  out.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('.del'); if (!b || !confirm('Dit bericht verwijderen?')) return;
+    fetch(window.STATS_URL + '/feedback?id=' + encodeURIComponent(b.getAttribute('data-id')), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tok.value.trim() } }).then(load);
+  });
+  if (tok.value) load();
+})();
+</script>
+</body>
+</html>

@@ -5,6 +5,8 @@ name: Deploy the statistics Worker
 # It needs two secrets in this repository (Settings > Secrets and variables > Actions > New repository secret):
 #   CLOUDFLARE_API_TOKEN   a token with the template "Edit Cloudflare Workers" (dash.cloudflare.com > My Profile > API Tokens)
 #   CLOUDFLARE_ACCOUNT_ID  the account id (dash.cloudflare.com > Workers & Pages, on the right)
+# Optional third secret: FEEDBACK_TOKEN, a long password (at least 16 characters) that you choose. It is put on the Worker as a secret and lets you read the feedback on docs/feedback.html.
+# Without it people can still send feedback, but nobody can read it.
 # After the deployment it asks the Worker for its numbers, as the website would, and checks that the new fields are in the answer.
 on:
   workflow_dispatch:
@@ -42,6 +44,15 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Deploy
         run: npx wrangler deploy
+      - name: Put the feedback password on the Worker (only when the secret FEEDBACK_TOKEN exists)
+        env:
+          FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_TOKEN }}
+        run: |
+          if [ -n "$FEEDBACK_TOKEN" ] && [ ${#FEEDBACK_TOKEN} -ge 16 ]; then
+            printf '%s' "$FEEDBACK_TOKEN" | npx wrangler secret put FEEDBACK_TOKEN
+          else
+            echo "::notice title=Feedback cannot be read yet::Add a repository secret FEEDBACK_TOKEN (at least 16 characters) and run this workflow again to be able to read the feedback on docs/feedback.html."
+          fi
       - name: Check the live Worker
         run: |
           URL=$(node -e "const m=require('fs').readFileSync('docs/config.js','utf8').match(/STATS_URL = '([^']+)'/);process.stdout.write(m?m[1]:'')")
@@ -56,3 +67,6 @@ jobs:
             if(missing.length){console.log('::error title=Old Worker::missing fields: '+missing.join(', '));process.exit(1);}
             console.log('The Worker answers with all the new fields. Sessions in total: '+d.total+', online now: '+d.live);
           "
+          # the feedback route must exist and refuse reading without the password (403)
+          CODE=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -H 'Origin: https://pwndatomic.github.io' "$URL/feedback")
+          echo "GET /feedback without the password: HTTP $CODE (403 is right)"

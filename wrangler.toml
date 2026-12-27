@@ -11,6 +11,15 @@ ALLOWED_ORIGINS = ""
 name = "STATS"
 class_name = "Stats"
 
+# The feedback box (complaints, problems, ideas). Reading it needs the secret FEEDBACK_TOKEN, see FEEDBACK.md.
+[[durable_objects.bindings]]
+name = "FEEDBACK"
+class_name = "Feedback"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Stats"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Feedback"]
