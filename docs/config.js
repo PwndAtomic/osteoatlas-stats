@@ -2,10 +2,13 @@
 window.STATS_URL = 'https://osteoatlas-stats.pwndatomic.workers.dev';
 // The repository whose release downloads are counted on the dashboard.
 window.RELEASES_REPO = 'PwndAtomic/Vesalio';
-// The usage sections (screens, funnels, layers, errors, performance, versions, downloads) are in usage.js.
+// The usage sections (screens, funnels, layers, errors, performance, versions, downloads) are in usage.js;
+// the list of recent connections, the busiest hours and the session length per platform are in recent.js.
 (function () {
-  var s = document.createElement('script');
-  s.src = 'usage.js';
-  s.defer = true;
-  document.head.appendChild(s);
+  ['usage.js', 'recent.js'].forEach(function (f) {
+    var s = document.createElement('script');
+    s.src = f;
+    s.defer = true;
+    document.head.appendChild(s);
+  });
 })();

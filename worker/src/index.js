@@ -1,6 +1,6 @@
 // The front door of the statistics service. Only the listed sites and apps may talk to it, and only numbers go in and out.
 // The sites and apps that are always allowed are listed here; ALLOWED_ORIGINS in wrangler.toml can add more.
-// Routes: POST /ping and GET /stats (the numbers), POST /feedback (a message typed on purpose by a person, see feedback.js),
+// Routes: POST /ping, GET /stats and GET /recent (the numbers and the list of recent connections), POST /feedback (a message typed on purpose by a person, see feedback.js),
 // and GET /feedback and DELETE /feedback?id=... for the owner only (header "Authorization: Bearer <FEEDBACK_TOKEN>").
 export { Stats } from './stats.js';
 export { Feedback } from './feedback.js';
@@ -69,7 +69,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === '/feedback' && env.FEEDBACK) return feedback(request, env, cors);
     const post = request.method === 'POST' && path === '/ping';
-    const get = request.method === 'GET' && path === '/stats';
+    const get = request.method === 'GET' && (path === '/stats' || path === '/recent');
     if (!post && !get) return new Response('Not found', { status: 404, headers: cors });
 
     let body;

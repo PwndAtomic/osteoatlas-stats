@@ -7,9 +7,15 @@
 // which structures are looked at, search words that found nothing, errors (per platform and version), frame rate and layer loading speed classes, and the use of share, notes and pins.
 // While a session is open (and for 90 seconds after) the service also knows, for the LIVE view only: country, region, city, an approximate position rounded to 0.1 degree (about 11 km),
 // platform, version, kind of screen, language, whether the person is active or idle and how long the session has lasted. That live information is never added to the totals and is forgotten with the session.
+// RECENT CONNECTIONS (new): when a session ends, one line is kept for 14 days (at most 200 lines) for the list "Recente verbindingen": start and end time, duration, share of the time that the person was active,
+// country, region and city, platform, kind of screen, language, version, a few coarse classes (browser, system, installed or not, screen width, how they came, load speed, quality), and counts of what was done
+// (events, structures looked at, errors, the names of the screens that were opened). There is no session code, no address, no device number and no position in that line, so it cannot be linked to a person or to another visit.
 const LIVE_MS = 90000;
 const KEEP_DAYS = 120;
 const KEEP_EVENT_DAYS = 30;
+const KEEP_RECENT_MS = 14 * 86400000;
+const MAX_RECENT = 200;
+const MAX_SCREENS = 8;
 const BEAT_GUESS_MS = 15000; // a session is about half a beat longer than the time between its first and last sign
 const MAX_SESSION_MS = 4 * 3600 * 1000;
 const MAX_REGIONS = 400;
@@ -25,6 +31,8 @@ const MAX_LIVE_ROWS = 60;
 const MAX_POINTS = 300;
 // session length classes (upper limit in seconds)
 const DUR = [['b0', 30], ['b1', 60], ['b2', 300], ['b3', 900], ['b4', 3600], ['b5', Infinity]];
+// the coarse classes that are kept with a finished session (they are counted in the totals anyway)
+const SESSION_CLASSES = ['browser', 'os', 'mode', 'viewport', 'ref', 'load', 'quality', 'visits', 'conn'];
 
 // What each extra field may contain. Anything else is counted as "other" or ignored.
 const FIELDS = {
@@ -70,10 +78,18 @@ const fresh = () => ({
   events: {}, structs: {}, emptySearch: {}, errs: {},
   hours: new Array(24).fill(0), weekdays: new Array(7).fill(0), dur: { sum: 0, n: 0 }, blocked: {}, lastPing: 0,
   days: {}, peak: { live: 0, at: 0 },
+  hw: new Array(168).fill(0), durBy: {},
 });
 const rec = (v) => (typeof v === 'number' ? { f: v, l: v } : v);
 const round1 = (s) => { const n = Number(s); return Number.isFinite(n) ? Math.round(n * 10) / 10 : null; };
 const count = (v) => Math.min(50, Math.max(0, Math.floor(Number(v) || 0)));
+
+/** One line of the list of recent connections, made from a session (open or finished). No session code, no position. */
+const line = (s, ms, open) => ({
+  t: s.f, e: s.l, d: Math.round(ms / 1000), a: s.tb ? Math.round((100 * (s.ab || 0)) / s.tb) : 0,
+  c: s.c || '', r: s.r || '', n: s.n || '', p: s.p || '', dv: s.d || '', g: s.g || '', v: s.v || '',
+  x: s.x || {}, ne: s.ne || 0, ns: s.ns || 0, nr: s.nr || 0, sc: s.sc || [], open: !!open,
+});
 
 /** What the network says about this connection. Everything is cleaned against a pattern. */
 function geoFrom(h) {
@@ -101,6 +117,8 @@ export class Stats {
     this.state = state;
     this.loaded = false;
     this.sessions = {};
+    this.recent = [];
+    this.recentDirty = false;
     this.t = null;
   }
 
@@ -112,8 +130,11 @@ export class Stats {
     this.t = Object.assign(fresh(), (await this.state.storage.get('totals')) || {});
     if (!Array.isArray(this.t.hours) || this.t.hours.length !== 24) this.t.hours = new Array(24).fill(0);
     if (!Array.isArray(this.t.weekdays) || this.t.weekdays.length !== 7) this.t.weekdays = new Array(7).fill(0);
+    if (!Array.isArray(this.t.hw) || this.t.hw.length !== 168) this.t.hw = new Array(168).fill(0);
     if (!Array.isArray(this.t.series)) this.t.series = [];
-    for (const k of ['extra', 'city', 'continent', 'durDist', 'events', 'structs', 'emptySearch', 'errs']) if (!this.t[k] || typeof this.t[k] !== 'object') this.t[k] = {};
+    for (const k of ['extra', 'city', 'continent', 'durDist', 'events', 'structs', 'emptySearch', 'errs', 'durBy']) if (!this.t[k] || typeof this.t[k] !== 'object') this.t[k] = {};
+    const r = await this.state.storage.get('recent');
+    this.recent = Array.isArray(r) ? r : [];
     this.loaded = true;
   }
 
@@ -123,7 +144,7 @@ export class Stats {
     return n;
   }
 
-  /** Forgets sessions that have gone quiet and adds their length to the average and to the length classes. */
+  /** Forgets sessions that have gone quiet, adds their length to the average and to the length classes, and keeps one line of each in the list of recent connections. */
   sweep(now) {
     for (const k in this.sessions) {
       const s = this.sessions[k];
@@ -133,9 +154,14 @@ export class Stats {
         this.t.dur.n++;
         const sec = ms / 1000;
         bump(this.t.durDist, (DUR.find((d) => sec < d[1]) || DUR[DUR.length - 1])[0]);
+        const by = this.t.durBy[s.p || 'other'] || (this.t.durBy[s.p || 'other'] = { sum: 0, n: 0 });
+        by.sum += ms; by.n++;
+        this.recent.unshift(line(s, ms, false));
+        this.recentDirty = true;
         delete this.sessions[k];
       }
     }
+    if (this.recentDirty) this.recent = this.recent.filter((r) => now - r.e <= KEEP_RECENT_MS).slice(0, MAX_RECENT);
   }
 
   /** The live view: who is there now, from where, which version, active or idle. Built from the open sessions only. */
@@ -167,8 +193,8 @@ export class Stats {
     return out;
   }
 
-  /** Events, structures and empty searches that came with a beat. Only names from a fixed pattern are kept, and only counts. */
-  takeUsage(b, day, platform, version) {
+  /** Events, structures and empty searches that came with a beat. Only names from a fixed pattern are kept, and only counts. The same counts are also kept on the open session (for its line in the list of recent connections). */
+  takeUsage(b, day, platform, version, sess) {
     if (b.ev && typeof b.ev === 'object') {
       for (const k of Object.keys(b.ev).slice(0, 40)) {
         const name = clean(k, /^[a-z0-9_]{2,40}$/, 40);
@@ -177,13 +203,22 @@ export class Stats {
         add(this.t.events, name, n, MAX_EVENTS);
         add(day.ev || (day.ev = {}), name, n, MAX_DAY_EVENTS);
         if (name.startsWith('err_')) add(this.t.errs, name + '|' + (platform || '?') + '|' + (version || '?'), n, MAX_ERRS);
+        if (sess) {
+          sess.ne = Math.min(100000, (sess.ne || 0) + n);
+          if (name.startsWith('err_')) sess.nr = Math.min(1000, (sess.nr || 0) + n);
+          if (name.startsWith('scr_')) {
+            const scr = name.slice(4);
+            sess.sc = sess.sc || [];
+            if (scr && !sess.sc.includes(scr) && sess.sc.length < MAX_SCREENS) sess.sc.push(scr);
+          }
+        }
       }
     }
     if (b.st && typeof b.st === 'object') {
       for (const k of Object.keys(b.st).slice(0, 30)) {
         const name = clean(k, /^[\p{L}\p{M}0-9 .'(),\-]{2,60}$/u, 60);
         const n = count(b.st[k]);
-        if (name && n) add(this.t.structs, name, n, MAX_STRUCTS);
+        if (name && n) { add(this.t.structs, name, n, MAX_STRUCTS); if (sess) sess.ns = Math.min(100000, (sess.ns || 0) + n); }
       }
     }
     if (b.es && typeof b.es === 'object') {
@@ -222,12 +257,13 @@ export class Stats {
       const device = clean(b.device, /^(phone|tablet|desktop)$/, 8);
       const lang = clean(b.lang, /^[a-z]{2}$/, 2);
       const version = clean(b.version, /^[0-9][0-9.]{0,9}$/, 10);
-      this.sessions[sid] = {
+      const sess = this.sessions[sid] = {
         f: old ? old.f : now, l: now,
         c: geo.country || (old && old.c) || '', r: geo.key || (old && old.r) || '', n: geo.city || (old && old.n) || '',
         la: geo.lat != null ? geo.lat : old ? old.la : null, lo: geo.lon != null ? geo.lon : old ? old.lo : null,
         p: platform || (old && old.p) || '', d: device || (old && old.d) || '', g: lang || (old && old.g) || '', v: version || (old && old.v) || '',
         a: act, ab: ((old && old.ab) || 0) + (act ? 1 : 0), tb: ((old && old.tb) || 0) + 1,
+        x: (old && old.x) || {}, ne: (old && old.ne) || 0, ns: (old && old.ns) || 0, nr: (old && old.nr) || 0, sc: (old && old.sc) || [],
       };
       this.sweep(now);
       const live = this.live(now);
@@ -235,7 +271,7 @@ export class Stats {
       day.beats = (day.beats || 0) + 1;
       this.t.beats = (this.t.beats || 0) + 1;
       if (act) { day.act = (day.act || 0) + 1; this.t.activeBeats = (this.t.activeBeats || 0) + 1; }
-      this.takeUsage(b, day, platform, version);
+      this.takeUsage(b, day, platform, version, sess);
       if (isNew) {
         this.t.total++;
         day.sessions++;
@@ -263,12 +299,16 @@ export class Stats {
         bump(this.t.theme, clean(b.theme, /^(light|dark)$/, 5));
         for (const f in FIELDS) {
           const v = clean(b[f], FIELDS[f], 12);
-          if (v) bump(this.t.extra[f] || (this.t.extra[f] = {}), v);
+          if (v) {
+            bump(this.t.extra[f] || (this.t.extra[f] = {}), v);
+            if (SESSION_CLASSES.includes(f)) sess.x[f] = v;
+          }
         }
         if (geo.http) bump(this.t.extra.http || (this.t.extra.http = {}), geo.http);
         if (geo.tls) bump(this.t.extra.tls || (this.t.extra.tls = {}), geo.tls);
         this.t.hours[new Date(now).getUTCHours()]++;
         this.t.weekdays[new Date(now).getUTCDay()]++;
+        this.t.hw[new Date(now).getUTCDay() * 24 + new Date(now).getUTCHours()]++;
         const keys = Object.keys(this.t.days).sort();
         while (keys.length > KEEP_DAYS) delete this.t.days[keys.shift()];
         // the per-day event lists are only kept for the last 30 days
@@ -287,7 +327,16 @@ export class Stats {
       this.t.lastPing = now;
       await this.state.storage.put('totals', this.t);
       await this.state.storage.put('sessions', this.sessions);
+      if (this.recentDirty) { await this.state.storage.put('recent', this.recent); this.recentDirty = false; }
       return Response.json({ ok: true, live });
+    }
+
+    if (url.pathname === '/recent') {
+      this.sweep(now);
+      const open = [];
+      for (const k in this.sessions) { const s = this.sessions[k]; if (now - s.l <= LIVE_MS) open.push(line(s, Math.min(MAX_SESSION_MS, Math.max(0, now - s.f)), true)); }
+      const rows = open.concat(this.recent.filter((r) => now - r.e <= KEEP_RECENT_MS)).sort((a, b) => b.t - a.t).slice(0, MAX_RECENT);
+      return Response.json({ now, keepDays: KEEP_RECENT_MS / 86400000, max: MAX_RECENT, rows, updated: now });
     }
 
     if (url.pathname === '/stats') {
@@ -315,7 +364,9 @@ export class Stats {
         extra: this.t.extra,
         hours: this.t.hours,
         weekdays: this.t.weekdays,
+        hw: this.t.hw,
         durDist: this.t.durDist,
+        durBy: this.t.durBy,
         series: this.t.series,
         beats: this.t.beats || 0,
         activeBeats: this.t.activeBeats || 0,

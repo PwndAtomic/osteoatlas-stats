@@ -5,7 +5,8 @@
   "description": "Anonymous usage statistics for OsteoAtlas (live users, totals), no personal data.",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "node worker/test/stats.test.mjs && node worker/test/recent.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
