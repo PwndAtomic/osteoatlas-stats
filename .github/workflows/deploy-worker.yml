@@ -75,6 +75,8 @@ jobs:
             if(!Array.isArray(d.rows)){console.log('::error title=No recent connections::the Worker does not answer /recent with a list');process.exit(1);}
             console.log('Recent connections in the list: '+d.rows.length+' (kept '+d.keepDays+' days, at most '+d.max+')');
           "
+          curl -fsS -m 20 -H 'Origin: https://pwndatomic.github.io' "$URL/analytics" -o analytics.json
+          node -e "const d=JSON.parse(require('fs').readFileSync('analytics.json')); if(!Array.isArray(d.days)||d.keepDays!==120||d.eventDays!==30) process.exit(1); console.log('Historical analysis endpoint ready: '+d.days.length+' days');"
           # the feedback route must exist and refuse reading without the password (403)
           CODE=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -H 'Origin: https://pwndatomic.github.io' "$URL/feedback")
           echo "GET /feedback without the password: HTTP $CODE (403 is right)"

@@ -1,0 +1,47 @@
+.analytics-nav { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+.analytics-nav a { color:var(--text); text-decoration:none; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+.analytics-nav a:hover,.analytics-nav a:focus-visible { border-color:var(--acc); color:var(--acc); }
+#analytics { scroll-margin-top:16px; }
+.ana-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-bottom:12px; }
+.ana-toolbar label { display:grid; gap:4px; font-size:12px; color:var(--mute); }
+.ana-toolbar select,.ana-toolbar input { font:inherit; font-size:14px; color:var(--text); border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 9px; min-height:36px; }
+.ana-toolbar button { min-height:36px; }
+.ana-status { font-size:12px; color:var(--mute); margin:4px 0 12px; }
+.ana-kpis { grid-template-columns:repeat(auto-fit,minmax(142px,1fr)); }
+.ana-kpi { border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; }
+.ana-value { font-size:27px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; margin:4px 0; }
+.ana-up { color:var(--acc); }
+.ana-down { color:var(--text); }
+.ana-panel { border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; }
+.ana-plot { display:grid; grid-template-columns:repeat(var(--days),minmax(12px,1fr)); height:176px; align-items:stretch; gap:4px; min-width:max(100%,calc(var(--days)*16px)); }
+.ana-plot-wrap { overflow-x:auto; padding:8px 0; }
+.ana-col { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; background:none; border:1px solid transparent; padding:0 1px; color:var(--mute); cursor:pointer; font:inherit; min-width:0; }
+.ana-col:focus-visible,.ana-col[aria-pressed=true] { border-color:var(--acc); border-radius:5px; background:var(--bar); }
+.ana-bar { display:block; min-height:2px; width:100%; max-width:32px; border-radius:4px 4px 0 0; background:var(--acc); }
+.ana-bar.missing { background:var(--line); }
+.ana-tick { height:20px; font-size:10px; white-space:nowrap; }
+.ana-table-wrap { overflow-x:auto; }
+.ana-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; font-variant-numeric:tabular-nums; }
+.ana-table th,.ana-table td { border-bottom:1px solid var(--line); padding:7px 6px; white-space:nowrap; }
+.ana-table th:not(:first-child),.ana-table td:not(:first-child) { text-align:right; }
+.ana-table th { color:var(--mute); font-weight:500; }
+.ana-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; margin-top:12px; }
+.ana-rank { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.ana-rank span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ana-detail { border-left:3px solid var(--acc); padding:5px 10px; font-size:13px; margin-top:8px; min-height:38px; }
+.ana-empty { color:var(--mute); font-size:13px; }
+@media(max-width:480px) { .ana-toolbar label { flex:1 1 120px; } .ana-toolbar select,.ana-toolbar input { width:100%; } .ana-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .ana-value { font-size:23px; } }
+.analytics-page { --bg:#131822; --card:#1b2230; --line:#2a3446; --text:#e8edf5; --mute:#93a0b5; --acc:#59d2e0; --bar:rgba(89,210,224,.16); color-scheme:dark; margin:0; color:var(--text); background:var(--bg); font:15px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif; }
+@media(prefers-color-scheme:light) { .analytics-page { --bg:#f4f1ea; --card:#fff; --line:#e3d9c6; --text:#26241f; --mute:#6b665c; --acc:#0e8fa0; --bar:rgba(14,143,160,.14); color-scheme:light; } }
+.analytics-page * { box-sizing:border-box; }
+.analytics-page main { max-width:1180px; margin:auto; padding:24px 16px 48px; }
+.analytics-page .ana-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:22px; }
+.analytics-page h1 { font-size:25px; margin:0; }
+.analytics-page h2 { font-size:16px; margin:0 0 10px; }
+.analytics-page .lab { color:var(--mute); font-size:13px; margin:4px 0; }
+.analytics-page .grid { display:grid; gap:10px; }
+.analytics-page .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+.analytics-page .wide { margin-top:12px; }
+.analytics-page .btn { display:inline-block; text-decoration:none; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:9px; padding:7px 12px; font:inherit; font-size:13px; cursor:pointer; }
+.analytics-page .btn:hover,.analytics-page .btn:focus-visible { border-color:var(--acc); }
+.analytics-page .btn:disabled { opacity:.5; cursor:default; }

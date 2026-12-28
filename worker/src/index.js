@@ -69,7 +69,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === '/feedback' && env.FEEDBACK) return feedback(request, env, cors);
     const post = request.method === 'POST' && path === '/ping';
-    const get = request.method === 'GET' && (path === '/stats' || path === '/recent');
+    const get = request.method === 'GET' && (path === '/stats' || path === '/recent' || path === '/analytics');
     if (!post && !get) return new Response('Not found', { status: 404, headers: cors });
 
     let body;

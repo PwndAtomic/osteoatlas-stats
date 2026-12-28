@@ -339,6 +339,24 @@ export class Stats {
       return Response.json({ now, keepDays: KEEP_RECENT_MS / 86400000, max: MAX_RECENT, rows, updated: now });
     }
 
+    // Historical analysis uses existing anonymous aggregates only. Do not expose
+    // individual sessions, search terms or the live map through this endpoint.
+    if (url.pathname === '/analytics') {
+      const oldest = new Date(now - (KEEP_DAYS - 1) * 86400000).toISOString().slice(0, 10);
+      const eventOldest = new Date(now - (KEEP_EVENT_DAYS - 1) * 86400000).toISOString().slice(0, 10);
+      const keys = Object.keys(this.t.days).filter((k) => k >= oldest && k <= today).sort();
+      return Response.json({
+        updated: now, today, keepDays: KEEP_DAYS, eventDays: KEEP_EVENT_DAYS,
+        days: keys.map((k) => {
+          const day = this.t.days[k];
+          // An absent event map is unknown, not proof that no errors occurred.
+          const ev = k >= eventOldest && day.ev && typeof day.ev === 'object' ? day.ev : null;
+          return { day: k, sessions: day.sessions || 0, peak: day.peak || 0,
+            beats: day.beats || 0, act: day.act || 0, pf: day.pf || {}, ver: day.ver || {}, ev };
+        }),
+      });
+    }
+
     if (url.pathname === '/stats') {
       this.sweep(now);
       const keys = Object.keys(this.t.days).sort().slice(-30);

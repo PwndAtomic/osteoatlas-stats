@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vesalio · Historische analyse</title>
+<link rel="stylesheet" href="analytics.css">
+</head>
+<body class="analytics-page">
+<main>
+<header class="ana-header">
+  <div><h1>Vesalio statistieken</h1><p class="lab">Historische analyse</p></div>
+  <a class="btn" href="index.html">Naar live dashboard</a>
+</header>
+<section id="analytics" aria-labelledby="analytics-title">
+  <h2 id="analytics-title">Periodeoverzicht</h2>
+  <div id="analytics-content" class="card"><p class="lab">Historische cijfers laden...</p></div>
+</section>
+<noscript><p>JavaScript is nodig om deze cijfers te bekijken.</p></noscript>
+</main>
+<script>window.STATS_URL = 'https://osteoatlas-stats.pwndatomic.workers.dev';</script>
+<script type="module" src="analytics.mjs"></script>
+</body>
+</html>
