@@ -7,7 +7,7 @@ name: Deploy the statistics Worker
 #   CLOUDFLARE_ACCOUNT_ID  the account id (dash.cloudflare.com > Workers & Pages, on the right)
 # Optional third secret: FEEDBACK_TOKEN, a long password (at least 16 characters) that you choose. It is put on the Worker as a secret and lets you read the feedback on docs/feedback.html.
 # Without it people can still send feedback, but nobody can read it.
-# After the deployment it asks the Worker for its numbers, as the website would, and checks that the new fields are in the answer.
+# The tests (npm test) run first. After the deployment it asks the Worker for its numbers, as the website would, and checks that the new fields and the list of recent connections are in the answer.
 on:
   workflow_dispatch:
   push:
@@ -42,6 +42,8 @@ jobs:
           node-version: 22
       - name: Install
         run: npm install --no-audit --no-fund
+      - name: Test
+        run: npm test
       - name: Deploy
         run: npx wrangler deploy
       - name: Put the feedback password on the Worker (only when the secret FEEDBACK_TOKEN exists)
@@ -61,11 +63,17 @@ jobs:
           curl -sS -m 20 -H 'Origin: https://pwndatomic.github.io' "$URL/stats" -o stats.json -w 'HTTP %{http_code}\n'
           node -e "
             const d=JSON.parse(require('fs').readFileSync('stats.json','utf8'));
-            const need=['live','total','today','peak','hours','weekdays','extra','region','duration','lastPing','days','blocked'];
+            const need=['live','total','today','peak','hours','weekdays','extra','region','duration','lastPing','days','blocked','hw','durBy'];
             const missing=need.filter(k=>!(k in d));
             console.log('fields: '+Object.keys(d).join(', '));
             if(missing.length){console.log('::error title=Old Worker::missing fields: '+missing.join(', '));process.exit(1);}
             console.log('The Worker answers with all the new fields. Sessions in total: '+d.total+', online now: '+d.live);
+          "
+          curl -sS -m 20 -H 'Origin: https://pwndatomic.github.io' "$URL/recent" -o recent.json -w 'GET /recent: HTTP %{http_code}\n'
+          node -e "
+            const d=JSON.parse(require('fs').readFileSync('recent.json','utf8'));
+            if(!Array.isArray(d.rows)){console.log('::error title=No recent connections::the Worker does not answer /recent with a list');process.exit(1);}
+            console.log('Recent connections in the list: '+d.rows.length+' (kept '+d.keepDays+' days, at most '+d.max+')');
           "
           # the feedback route must exist and refuse reading without the password (403)
           CODE=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -H 'Origin: https://pwndatomic.github.io' "$URL/feedback")
