@@ -1,5 +1,5 @@
 // The usage part of the dashboard: which screens are opened, the funnels of quiz and flashcards, which layers and structures, searches that found nothing,
-// errors per platform and version, performance classes, the version overview and the release downloads. It builds its own sections below the page
+// errors per platform and version, performance classes, the version overview, the ratings (stars) and shares, and the release downloads. It builds its own sections below the page
 // and reads the same /stats of the Worker (every 15 seconds) and the public release list of GitHub.
 (function () {
   'use strict';
@@ -44,6 +44,10 @@
   function prefixed(ev, pre) { var o = {}; Object.keys(ev || {}).forEach(function (k) { if (k.indexOf(pre) === 0) o[k.slice(pre.length)] = ev[k]; }); return o; }
   function pctOf(a, b) { return b ? Math.round((a / b) * 100) + '%' : '-'; }
   function ver(a, b) { var x = a.split('.').map(Number), y = b.split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { var p = x[i] || 0, q = y[i] || 0; if (p !== q) return p - q; } return 0; }
+  function plainRow(box, label, value, extra) {
+    var row = el('div', 'row'); row.appendChild(el('span', '', label));
+    var v = el('span', 'v', String(value)); if (extra) v.appendChild(el('span', 'p', extra)); row.appendChild(v); box.appendChild(row);
+  }
 
   var g1 = section('Gebruik per onderdeel');
   var cScreens = card('Geopende schermen (totaal)'), cScreensToday = card('Geopende schermen (vandaag)'), cFeat = card('Hulpmiddelen en functies');
@@ -63,6 +67,10 @@
   var g4 = section('Versies en downloads');
   var cLiveV = card('Nu online per versie'), cAllV = card('Alle sessies per versie'), cAdopt = card('Wie draait de nieuwste versie'), cDl = card('Downloads van de releases');
   [cLiveV, cAllV, cAdopt, cDl].forEach(function (c) { g4.appendChild(c.card); });
+
+  var g5 = section('Beoordelingen en delen');
+  var cStars = card('Sterren van gebruikers'), cReply = card('Reactie op de vraag'), cShare = card('Delen van de app');
+  [cStars, cReply, cShare].forEach(function (c) { g5.appendChild(c.card); });
 
   function render(d) {
     var ev = d.events || {}, today = d.eventsToday || {};
@@ -118,6 +126,32 @@
       });
       cAdopt.box.appendChild(el('div', 'lab', 'Blijven mensen lang op een oudere versie, dan komt de update-melding niet aan of wordt hij weggeklikt.'));
     } else cAdopt.box.textContent = '-';
+
+    // ratings and shares: the app sends rate_1 ... rate_5 (the final star), rate_shown (the popup came up) and share_app (the Share button)
+    var STAR_ORDER = [5, 4, 3, 2, 1], ratedTotal = 0, starSum = 0, ratedToday = 0;
+    STAR_ORDER.forEach(function (n) { var c = Number(ev['rate_' + n]) || 0; ratedTotal += c; starSum += c * n; ratedToday += Number(today['rate_' + n]) || 0; });
+    cStars.box.textContent = '';
+    if (!ratedTotal) cStars.box.textContent = '-';
+    else {
+      STAR_ORDER.forEach(function (n) {
+        var c = Number(ev['rate_' + n]) || 0, pct = Math.round((c / ratedTotal) * 100);
+        var row = el('div', 'row');
+        row.style.backgroundImage = 'linear-gradient(90deg, var(--bar) ' + pct + '%, transparent ' + pct + '%)';
+        row.appendChild(el('span', '', new Array(n + 1).join('\u2605')));
+        var v = el('span', 'v', fmt(c)); v.appendChild(el('span', 'p', pct + '%')); row.appendChild(v); cStars.box.appendChild(row);
+      });
+      cStars.box.appendChild(el('div', 'lab', 'Gemiddeld ' + (starSum / ratedTotal).toFixed(1).replace('.', ',') + ' van 5 sterren, uit ' + fmt(ratedTotal) + ' beoordelingen.'));
+    }
+    cReply.box.textContent = '';
+    var shown = Number(ev.rate_shown) || 0;
+    plainRow(cReply.box, 'Popup uit zichzelf getoond', fmt(shown));
+    plainRow(cReply.box, 'Beoordelingen in totaal', fmt(ratedTotal), pctOf(ratedTotal, shown));
+    plainRow(cReply.box, 'Beoordelingen vandaag', fmt(ratedToday));
+    cReply.box.appendChild(el('div', 'lab', 'Ook beoordelingen via Instellingen en Over tellen mee, dus het percentage kan boven 100% uitkomen. Alleen sessies met de anonieme statistieken aan tellen mee.'));
+    cShare.box.textContent = '';
+    plainRow(cShare.box, 'App gedeeld (totaal)', fmt(ev.share_app));
+    plainRow(cShare.box, 'App gedeeld (vandaag)', fmt(today.share_app));
+    plainRow(cShare.box, 'Gezichtspunt gedeeld (totaal)', fmt(ev.share_view));
   }
 
   function loadStats() {
