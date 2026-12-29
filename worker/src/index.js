@@ -1,8 +1,9 @@
 // The front door of the statistics service. Only the listed sites and apps may talk to it, and only numbers go in and out.
 // The sites and apps that are always allowed are listed here; ALLOWED_ORIGINS in wrangler.toml can add more.
 // Routes: POST /ping, GET /stats and GET /recent (the numbers and the list of recent connections), POST /feedback (a message typed on purpose by a person, see feedback.js),
-// and GET /feedback and DELETE /feedback?id=... for the owner only (header "Authorization: Bearer <FEEDBACK_TOKEN>").
-export { Stats } from './stats.js';
+// and GET /feedback and DELETE /feedback?id=... for the owner only (header "Authorization: Bearer <FEEDBACK_TOKEN>"). DELETE /recent (same header) empties the list of recent connections.
+// OWNER_IPS (optional secret, comma separated): pings from these addresses are thrown away, so the owner's own computer never shows up. The address is only compared, never stored.
+export { Stats } from './stats2.js';
 export { Feedback } from './feedback.js';
 
 const BUILT_IN = ['https://pwndatomic.github.io', 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
@@ -13,6 +14,13 @@ function same(a, b) {
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
+}
+
+/** Is this the owner (header "Authorization: Bearer <FEEDBACK_TOKEN>")? */
+function isOwner(request, env) {
+  const token = String(env.FEEDBACK_TOKEN || '');
+  const given = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  return token.length >= 16 && same(token, given);
 }
 
 /** A short hash of the connection, only used to limit how many messages one connection can send. The address itself is never stored. */
@@ -33,9 +41,8 @@ async function feedback(request, env, cors) {
   }
   // reading and deleting: the owner only
   const token = String(env.FEEDBACK_TOKEN || '');
-  const given = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (token.length < 16) return new Response('The feedback password is not set', { status: 403, headers: cors });
-  if (!same(token, given)) return new Response('Not allowed', { status: 403, headers: cors });
+  if (!isOwner(request, env)) return new Response('Not allowed', { status: 403, headers: cors });
   if (request.method === 'GET') return json(await stub.fetch(new Request('https://feedback.internal/list')));
   if (request.method === 'DELETE') {
     const id = new URL(request.url).searchParams.get('id') || '';
@@ -68,14 +75,27 @@ export default {
 
     const path = new URL(request.url).pathname;
     if (path === '/feedback' && env.FEEDBACK) return feedback(request, env, cors);
+
+    // owner only: empty the list of recent connections
+    if (request.method === 'DELETE' && path === '/recent') {
+      if (!isOwner(request, env)) return new Response('Not allowed', { status: 403, headers: cors });
+      const res = await stub.fetch(new Request('https://stats.internal/clear-recent', { method: 'POST' }));
+      return new Response(res.body, { status: res.status, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
+
     const post = request.method === 'POST' && path === '/ping';
     const get = request.method === 'GET' && (path === '/stats' || path === '/recent' || path === '/analytics');
     if (!post && !get) return new Response('Not found', { status: 404, headers: cors });
 
     let body;
     if (post) {
+      // the owner's own addresses are not counted
+      const owners = String(env.OWNER_IPS || '').split(',').map((s) => s.trim()).filter(Boolean);
+      if (owners.length && owners.includes(request.headers.get('cf-connecting-ip') || '')) {
+        return new Response(JSON.stringify({ ok: true, ignored: true }), { status: 200, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' } });
+      }
       body = await request.text();
-      if (body.length > 2000) return new Response('Too large', { status: 413, headers: cors });
+      if (body.length > 4000) return new Response('Too large', { status: 413, headers: cors });
     }
     const cf = request.cf || {};
     // what the network knows about the connection: country, region, city, an approximate position (rounded again in the service), continent and protocol. Nothing about the person.
