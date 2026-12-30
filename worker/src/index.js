@@ -1,5 +1,6 @@
 // The front door of the statistics service. Only the listed sites and apps may talk to it, and only numbers go in and out.
 // The sites and apps that are always allowed are listed here; ALLOWED_ORIGINS in wrangler.toml can add more.
+// http://localhost and http://127.0.0.1 are allowed on any port, because the desktop app and local tests pick a free port each time.
 // Routes: POST /ping, GET /stats and GET /recent (the numbers and the list of recent connections), POST /feedback (a message typed on purpose by a person, see feedback.js),
 // and GET /feedback and DELETE /feedback?id=... for the owner only (header "Authorization: Bearer <FEEDBACK_TOKEN>"). DELETE /recent (same header) empties the list of recent connections.
 // OWNER_IPS (optional secret, comma separated): pings from these addresses are thrown away, so the owner's own computer never shows up. The address is only compared, never stored.
@@ -7,6 +8,7 @@ export { Stats } from './stats2.js';
 export { Feedback } from './feedback.js';
 
 const BUILT_IN = ['https://pwndatomic.github.io', 'https://vesalio.pages.dev', 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
+const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
 /** Compares two strings in constant time. */
 function same(a, b) {
@@ -55,7 +57,7 @@ export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const extra = String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
-    const ok = BUILT_IN.includes(origin) || extra.includes(origin);
+    const ok = BUILT_IN.includes(origin) || LOCAL.test(origin) || extra.includes(origin);
     const stub = env.STATS.get(env.STATS.idFromName('global'));
     if (!ok) {
       // note which address was refused (only the address of the site, at most ten different ones), so a wrong setting shows up on the dashboard
