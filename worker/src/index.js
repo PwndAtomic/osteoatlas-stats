@@ -6,7 +6,7 @@
 export { Stats } from './stats2.js';
 export { Feedback } from './feedback.js';
 
-const BUILT_IN = ['https://pwndatomic.github.io', 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
+const BUILT_IN = ['https://pwndatomic.github.io', 'https://vesalio.pages.dev', 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
 
 /** Compares two strings in constant time. */
 function same(a, b) {
