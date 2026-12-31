@@ -16,6 +16,13 @@ function same(a, b) {
   return d === 0;
 }
 
+/** A position rounded to a whole degree (about 111 km), so the live view never shows more than the general area. Empty when unknown. */
+function coarse(v) {
+  if (v === undefined || v === null || v === '') return '';
+  const n = Number(v);
+  return Number.isFinite(n) ? String(Math.round(n)) : '';
+}
+
 /** Is this the owner (header "Authorization: Bearer <FEEDBACK_TOKEN>")? */
 function isOwner(request, env) {
   const token = String(env.FEEDBACK_TOKEN || '');
@@ -98,7 +105,7 @@ export default {
       if (body.length > 4000) return new Response('Too large', { status: 413, headers: cors });
     }
     const cf = request.cf || {};
-    // what the network knows about the connection: country, region, city, an approximate position (rounded again in the service), continent and protocol. Nothing about the person.
+    // what the network knows about the connection: country, region, city, an approximate position (rounded to a whole degree, about 111 km, before it goes any further), continent and protocol. Nothing about the person.
     const res = await stub.fetch(new Request('https://stats.internal' + path, {
       method: request.method,
       headers: {
@@ -107,8 +114,8 @@ export default {
         'x-region': cf.regionCode || '',
         'x-region-name': String(cf.region || '').slice(0, 60),
         'x-city': String(cf.city || '').slice(0, 60),
-        'x-lat': String(cf.latitude || ''),
-        'x-lon': String(cf.longitude || ''),
+        'x-lat': coarse(cf.latitude),
+        'x-lon': coarse(cf.longitude),
         'x-continent': cf.continent || '',
         'x-http': String(cf.httpProtocol || '').slice(0, 12),
         'x-tls': String(cf.tlsVersion || '').slice(0, 12),
