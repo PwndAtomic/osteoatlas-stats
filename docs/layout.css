@@ -1,0 +1,21 @@
+/* Tabs, dropdowns and folding cards for the statistics dashboard (see layout.js). */
+.tabbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 5; margin: 0 0 6px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabbar .tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
+.tabbar button, .tabbar select { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 9px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.tabbar button:hover, .tabbar select:hover { border-color: var(--acc); }
+.tabbar button[aria-selected="true"] { background: var(--acc); border-color: var(--acc); color: #0b1014; font-weight: 600; }
+.tabbar button:focus-visible, .tabbar select:focus-visible, .card > h2[data-fold]:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.tabbar .pick { display: none; flex: 1 1 140px; }
+.tabbar .mode { margin-left: auto; }
+.tabbar.all .tabs, .tabbar.all .pick { opacity: .5; }
+.tab-off { display: none !important; }
+.card > h2[data-fold] { cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; user-select: none; }
+.card > h2[data-fold]::after { content: '\25BE'; color: var(--mute); transition: transform .15s; }
+.card.collapsed > h2[data-fold]::after { transform: rotate(-90deg); }
+.card.collapsed > :not(h2) { display: none !important; }
+@media (max-width: 640px) {
+  .tabbar .tabs { display: none; }
+  .tabbar .pick { display: block; }
+  .tabbar .mode { margin-left: 0; flex: 1 1 140px; }
+}
+@media (prefers-reduced-motion: reduce) { .card > h2[data-fold]::after { transition: none; } }
