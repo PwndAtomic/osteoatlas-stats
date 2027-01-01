@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lumora statistieken</title>
+<style>
+  :root { color-scheme: dark light; --bg: #131822; --card: #1b2230; --line: #2a3446; --text: #e8edf5; --mute: #93a0b5; --acc: #59d2e0; --bar: rgba(89,210,224,.16); }
+  @media (prefers-color-scheme: light) { :root { --bg: #f4f1ea; --card: #ffffff; --line: #e3d9c6; --text: #26241f; --mute: #6b665c; --acc: #0e8fa0; --bar: rgba(14,143,160,.14); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 12px; margin: 26px 0 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+  .sub, .lab { color: var(--mute); }
+  .sub { margin: 0 0 20px; }
+  .lab { font-size: 13px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  .big { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 6px; border-bottom: 1px solid var(--line); border-radius: 4px; }
+  .row:last-child { border-bottom: 0; }
+  .row .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row .p { color: var(--mute); font-size: 12px; margin-left: 6px; }
+  .msg { color: #ff9b8c; margin: 12px 0; }
+  a { color: var(--acc); }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 9px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  footer { margin-top: 28px; color: var(--mute); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lumora statistieken</h1>
+  <p class="sub" id="updated" aria-live="polite">Laden...</p>
+  <p class="msg" id="msg" role="alert" hidden></p>
+  <noscript><p class="msg">Deze pagina heeft JavaScript nodig.</p></noscript>
+  <div id="root"></div>
+  <p style="margin-top:18px"><button class="btn" id="dl" type="button">Download alle cijfers (JSON)</button> <a href="./">Terug naar Anatavio statistieken</a></p>
+  <footer>Alleen getallen: geen namen, geen adressen, geen apparaatnummers. Dit zijn de cijfers van https://uselumora.pages.dev, apart geteld van Anatavio. Alles wat de Worker terugstuurt wordt hier getoond; velden zonder gegevens blijven leeg tot Lumora de eerste berichten stuurt.</footer>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var base = String(window.STATS_URL || '').replace(/\/$/, '');
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return Number(n || 0).toLocaleString('nl-NL'); };
+  var last = null;
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function label(k) { return String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' '); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function numericMap(o) { var ks = Object.keys(o || {}); return ks.length > 0 && ks.every(function (k) { return isNum(o[k]); }); }
+  function list(title, obj) {
+    var c = el('div', 'card'); c.appendChild(el('h2', '', title));
+    var keys = Object.keys(obj), sum = 0;
+    keys.forEach(function (k) { sum += obj[k]; });
+    keys.sort(function (a, b) { return obj[b] - obj[a]; });
+    keys.slice(0, 15).forEach(function (k) {
+      var pct = sum ? Math.round((obj[k] / sum) * 100) : 0;
+      var row = el('div', 'row');
+      row.style.backgroundImage = 'linear-gradient(90deg, var(--bar) ' + pct + '%, transparent ' + pct + '%)';
+      row.appendChild(el('span', '', k));
+      var v = el('span', 'v', fmt(obj[k])); v.appendChild(el('span', 'p', pct + '%')); row.appendChild(v); c.appendChild(row);
+    });
+    return c;
+  }
+  function render(d) {
+    var root = $('root'); root.textContent = '';
+    var nums = el('div', 'grid'), lists = el('div', 'grid');
+    function walk(prefix, o, depth) {
+      Object.keys(o).forEach(function (k) {
+        var v = o[k], name = prefix ? prefix + ' \u00b7 ' + label(k) : label(k);
+        if (isNum(v)) { var c = el('div', 'card'); c.appendChild(el('div', 'big', fmt(v))); c.appendChild(el('div', 'lab', name)); nums.appendChild(c); }
+        else if (v && typeof v === 'object' && !Array.isArray(v)) {
+          if (numericMap(v)) lists.appendChild(list(name, v));
+          else if (depth < 2) walk(name, v, depth + 1);
+        }
+      });
+    }
+    walk('', d, 0);
+    if (nums.children.length) { root.appendChild(el('h3', '', 'Getallen')); root.appendChild(nums); }
+    if (lists.children.length) { root.appendChild(el('h3', '', 'Verdeling')); root.appendChild(lists); }
+    if (!nums.children.length && !lists.children.length) root.appendChild(el('p', 'lab', 'Nog geen gegevens: Lumora heeft op https://uselumora.pages.dev nog geen berichten gestuurd.'));
+  }
+  function load() {
+    fetch(base + '/stats?app=lumora', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) {
+      last = d; $('msg').hidden = true; render(d);
+      $('updated').textContent = 'Bijgewerkt om ' + new Date().toLocaleTimeString('nl-NL');
+    }).catch(function (e) { $('msg').hidden = false; $('msg').textContent = 'Kan de cijfers niet ophalen (' + e.message + '). 403 = adres niet toegestaan, time-out = de Worker antwoordt niet.'; });
+  }
+  $('dl').addEventListener('click', function () {
+    if (!last) return;
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(last, null, 2)], { type: 'application/json' }));
+    a.download = 'lumora-statistieken.json'; a.click(); URL.revokeObjectURL(a.href);
+  });
+  load(); setInterval(function () { if (!document.hidden) load(); }, 15000);
+})();
+</script>
+</body>
+</html>

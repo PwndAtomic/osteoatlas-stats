@@ -2,11 +2,13 @@
 // The sites and apps that are always allowed are listed here; ALLOWED_ORIGINS in wrangler.toml can add more.
 // Routes: POST /ping, GET /stats and GET /recent (the numbers and the list of recent connections), POST /feedback (a message typed on purpose by a person, see feedback.js),
 // and GET /feedback and DELETE /feedback?id=... for the owner only (header "Authorization: Bearer <FEEDBACK_TOKEN>"). DELETE /recent (same header) empties the list of recent connections.
+// Lumora (https://uselumora.pages.dev) is counted SEPARATELY from Anatavio/Vesalio: its pings go to their own Durable Object ('lumora'), and the dashboard reads that one with GET /stats?app=lumora (also /recent and /analytics).
 // OWNER_IPS (optional secret, comma separated): pings from these addresses are thrown away, so the owner's own computer never shows up. The address is only compared, never stored.
 export { Stats } from './stats2.js';
 export { Feedback } from './feedback.js';
 
-const BUILT_IN = ['https://pwndatomic.github.io', 'https://vesalio.pages.dev', 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
+const LUMORA = 'https://uselumora.pages.dev';
+const BUILT_IN = ['https://pwndatomic.github.io', 'https://vesalio.pages.dev', LUMORA, 'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
 
 /** Compares two strings in constant time. */
 function same(a, b) {
@@ -63,7 +65,9 @@ export default {
     const origin = request.headers.get('Origin') || '';
     const extra = String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const ok = BUILT_IN.includes(origin) || extra.includes(origin);
-    const stub = env.STATS.get(env.STATS.idFromName('global'));
+    // Lumora has its own counters: its own site sends to them, and the dashboard reads them with ?app=lumora
+    const lumora = origin === LUMORA || (request.method === 'GET' && new URL(request.url).searchParams.get('app') === 'lumora');
+    const stub = env.STATS.get(env.STATS.idFromName(lumora ? 'lumora' : 'global'));
     if (!ok) {
       // note which address was refused (only the address of the site, at most ten different ones), so a wrong setting shows up on the dashboard
       if (origin && origin.length <= 80 && /^[a-z][a-z0-9+.-]*:\/\/[A-Za-z0-9.:\-\[\]]+$/.test(origin)) {
